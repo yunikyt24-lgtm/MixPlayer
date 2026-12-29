@@ -17,31 +17,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,9 +53,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.VideoItem
 import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.data.formatFileSize
+import com.mixplayer.app.ui.components.VideoThumbnail
+
+private enum class SortOption(val label: String) {
+    NEWEST("Newest"),
+    NAME("Name (A–Z)"),
+    DURATION("Duration"),
+    SIZE("File Size")
+}
 
 private data class FolderGroup(
     val name: String,
@@ -63,18 +72,18 @@ private data class FolderGroup(
     val totalSizeBytes: Long
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoListScreen(
+fun VideoLibraryScreen(
     videos: List<VideoItem>,
     isLoading: Boolean,
-    hasPermission: Boolean,
-    onRequestPermission: () -> Unit,
+    foldersMode: Boolean,
+    prefs: PlayerPreferences,
     onRefresh: () -> Unit,
     onVideoClick: (VideoItem) -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Folders, 1 = All Videos
-    var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var selectedFolder by remember(foldersMode) { mutableStateOf<String?>(null) }
+    var sortOption by remember { mutableStateOf(SortOption.NEWEST) }
+    var showSortMenu by remember { mutableStateOf(false) }
 
     val folders = remember(videos) {
         videos.groupBy { it.folderName }
@@ -88,11 +97,16 @@ fun VideoListScreen(
             .sortedBy { it.name.lowercase() }
     }
 
-    val visibleVideos = remember(videos, selectedFolder) {
-        if (selectedFolder != null) {
+    val displayedVideos = remember(videos, selectedFolder, sortOption) {
+        val base = if (selectedFolder != null) {
             videos.filter { it.folderName == selectedFolder }
-        } else {
-            videos
+        } else videos
+
+        when (sortOption) {
+            SortOption.NEWEST -> base.sortedByDescending { it.dateAddedSec }
+            SortOption.NAME -> base.sortedBy { it.title.lowercase() }
+            SortOption.DURATION -> base.sortedByDescending { it.durationMs }
+            SortOption.SIZE -> base.sortedByDescending { it.sizeBytes }
         }
     }
 
@@ -100,194 +114,162 @@ fun VideoListScreen(
         BackHandler { selectedFolder = null }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    if (selectedFolder != null) {
-                        IconButton(onClick = { selectedFolder = null }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back to folders",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    }
-                },
-                title = {
-                    if (selectedFolder != null) {
-                        Column {
-                            Text(
-                                text = selectedFolder ?: "",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${visibleVideos.size} videos",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Mix",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "Player",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    if (hasPermission) {
-                        IconButton(onClick = onRefresh) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh videos"
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { padding ->
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Header
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (hasPermission && selectedFolder == null && videos.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SegmentedPillTab(
-                        label = "Folders (${folders.size})",
-                        selected = selectedTab == 0,
-                        modifier = Modifier.weight(1f),
-                        onClick = { selectedTab = 0 }
+            if (selectedFolder != null) {
+                IconButton(onClick = { selectedFolder = null }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to folders",
+                        tint = MaterialTheme.colorScheme.onBackground
                     )
-                    SegmentedPillTab(
-                        label = "All Videos (${videos.size})",
-                        selected = selectedTab == 1,
-                        modifier = Modifier.weight(1f),
-                        onClick = { selectedTab = 1 }
+                }
+            }
+            Column(modifier = Modifier.weight(1f).padding(start = if (selectedFolder == null) 6.dp else 0.dp)) {
+                Text(
+                    text = selectedFolder ?: if (foldersMode) "Folders" else "Video Library",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (foldersMode && selectedFolder == null) {
+                        "${folders.size} folders • ${videos.size} videos"
+                    } else {
+                        "${displayedVideos.size} videos • ${sortOption.label}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+
+            if (!foldersMode || selectedFolder != null) {
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = "Sort videos",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        SortOption.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = option.label,
+                                        color = if (option == sortOption) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        fontWeight = if (option == sortOption) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                onClick = {
+                                    sortOption = option
+                                    showSortMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = { prefs.updateGridView(!prefs.isGridView) }) {
+                    Icon(
+                        imageVector = if (prefs.isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                        contentDescription = "Toggle Grid/List",
+                        tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                when {
-                    !hasPermission -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(28.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)
-                                            )
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.VideoLibrary,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(18.dp))
-                            Text(
-                                text = "Storage permission chahiye taaki device ke videos aur folders load ho sakein.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(18.dp))
-                            Button(
-                                onClick = onRequestPermission,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary
-                                )
-                            ) {
-                                Text(
-                                    text = "Allow Videos Access",
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
+            IconButton(onClick = onRefresh) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Refresh",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+        }
 
-                    isLoading -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.align(Alignment.Center),
-                            color = MaterialTheme.colorScheme.primary
+        if (isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            }
+            return@Column
+        }
+
+        if (foldersMode && selectedFolder == null) {
+            if (folders.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Koi folder nahi mila.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(folders, key = { it.name }) { folder ->
+                        FolderLuxuryCard(
+                            folder = folder,
+                            onClick = { selectedFolder = folder.name }
                         )
                     }
-
-                    videos.isEmpty() -> {
-                        Text(
-                            text = "Koi local video nahi mila.",
-                            modifier = Modifier.align(Alignment.Center),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    selectedFolder == null && selectedTab == 0 -> {
-                        LazyColumn(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(folders, key = { it.name }) { folder ->
-                                FolderCard(
-                                    folder = folder,
-                                    onClick = { selectedFolder = folder.name }
-                                )
-                            }
-                        }
-                    }
-
-                    else -> {
-                        LazyColumn(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(visibleVideos, key = { it.id }) { video ->
-                                VideoRow(
-                                    video = video,
-                                    onClick = { onVideoClick(video) }
-                                )
-                            }
-                        }
-                    }
+                }
+            }
+        } else if (displayedVideos.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Koi video nahi mila.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else if (prefs.isGridView) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 160.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 110.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(displayedVideos, key = { it.id }) { video ->
+                    VideoGridCard(
+                        video = video,
+                        isFavourite = prefs.favourites.contains(video.id),
+                        onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                        onClick = { onVideoClick(video) }
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 110.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(displayedVideos, key = { it.id }) { video ->
+                    CompactVideoCard(
+                        video = video,
+                        isFavourite = prefs.favourites.contains(video.id),
+                        onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                        onClick = { onVideoClick(video) }
+                    )
                 }
             }
         }
@@ -295,58 +277,15 @@ fun VideoListScreen(
 }
 
 @Composable
-private fun SegmentedPillTab(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val bgColor = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-    } else {
-        Color.White.copy(alpha = 0.08f)
-    }
-    val textColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun FolderCard(
+private fun FolderLuxuryCard(
     folder: FolderGroup,
     onClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surface
     ) {
@@ -356,13 +295,13 @@ private fun FolderCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(54.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
                             )
                         )
                     ),
@@ -375,40 +314,22 @@ private fun FolderCard(
                     modifier = Modifier.size(28.dp)
                 )
             }
-
             Spacer(modifier = Modifier.width(14.dp))
-
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "${folder.videos.size} ${if (folder.videos.size == 1) "video" else "videos"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Text(
-                        text = "•",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = formatFileSize(folder.totalSizeBytes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "${folder.videos.size} ${if (folder.videos.size == 1) "video" else "videos"} • ${formatFileSize(folder.totalSizeBytes)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
@@ -419,48 +340,52 @@ private fun FolderCard(
 }
 
 @Composable
-private fun VideoRow(
+private fun VideoGridCard(
     video: VideoItem,
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
     onClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surface
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column {
             Box(
                 modifier = Modifier
-                    .size(width = 92.dp, height = 58.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                Color(0xFF1A202E)
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .height(106.dp)
             ) {
-                Box(
+                VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
+                video.resolutionBadge?.let { badge ->
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MaterialTheme.colorScheme.secondary)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onToggleFavourite,
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.TopEnd)
+                        .size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Favourite",
+                        tint = if (isFavourite) MaterialTheme.colorScheme.primary else Color.White,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Text(
@@ -470,46 +395,26 @@ private fun VideoRow(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.Black.copy(alpha = 0.8f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
                 )
             }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.padding(10.dp)) {
                 Text(
                     text = video.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(5.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = formatFileSize(video.sizeBytes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Text(
-                        text = "•",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = video.folderName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = formatFileSize(video.sizeBytes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

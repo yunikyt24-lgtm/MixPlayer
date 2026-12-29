@@ -15,7 +15,10 @@ object VideoRepository {
             MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.SIZE,
-            MediaStore.Video.Media.BUCKET_DISPLAY_NAME
+            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.DATE_ADDED
         )
         val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
 
@@ -31,6 +34,9 @@ object VideoRepository {
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
             val bucketCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+            val widthCol = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH)
+            val heightCol = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
+            val dateCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
@@ -38,6 +44,9 @@ object VideoRepository {
                 val duration = cursor.getLong(durationCol)
                 val size = cursor.getLong(sizeCol)
                 val folder = cursor.getString(bucketCol) ?: "Videos"
+                val width = if (widthCol >= 0) cursor.getInt(widthCol) else 0
+                val height = if (heightCol >= 0) cursor.getInt(heightCol) else 0
+                val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
                 val contentUri = ContentUris.withAppendedId(collection, id)
 
                 videos.add(
@@ -47,7 +56,10 @@ object VideoRepository {
                         uri = contentUri,
                         durationMs = duration,
                         sizeBytes = size,
-                        folderName = folder
+                        folderName = folder,
+                        width = width,
+                        height = height,
+                        dateAddedSec = dateAdded
                     )
                 )
             }

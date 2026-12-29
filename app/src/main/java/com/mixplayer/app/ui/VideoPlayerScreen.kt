@@ -8,6 +8,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -72,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,6 +96,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.formatDuration
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -135,8 +140,10 @@ private fun formatTrackLabel(group: Tracks.Group, trackIndex: Int, fallbackPrefi
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerScreen(
+    videoId: Long,
     videoUri: Uri,
     title: String,
+    prefs: PlayerPreferences,
     isInPipMode: Boolean,
     onEnterPip: () -> Unit,
     onPlayingChanged: (Boolean) -> Unit,
@@ -147,10 +154,20 @@ fun VideoPlayerScreen(
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
 
+    val initialSpeedIdx = remember {
+        PLAYBACK_SPEEDS.indexOfFirst { abs(it - prefs.defaultSpeed) < 0.05f }.takeIf { it >= 0 } ?: 2
+    }
+    val doubleTapMs = prefs.doubleTapSeekSec * 1000L
+
     val exoPlayer = remember(videoUri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(videoUri))
+            setPlaybackSpeed(PLAYBACK_SPEEDS[initialSpeedIdx])
             prepare()
+            if (prefs.autoResume && videoId > 0L) {
+                val saved = prefs.getPlaybackPosition(videoId)
+                if (saved > 1_500L) seekTo(saved)
+            }
             playWhenReady = true
         }
     }
@@ -162,9 +179,15 @@ fun VideoPlayerScreen(
     var isLocked by remember { mutableStateOf(false) }
 
     var resizeIndex by remember { mutableIntStateOf(0) }
-    var speedIndex by remember { mutableIntStateOf(2) } // 1.0x default
+    var speedIndex by remember { mutableIntStateOf(initialSpeedIdx) }
     var trackDialog by remember { mutableStateOf(TrackDialogType.NONE) }
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
+
+    val playButtonScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 1.08f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "playButtonScale"
+    )
 
     // Gesture overlay state
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
@@ -177,6 +200,12 @@ fun VideoPlayerScreen(
     }
     var seekPreviewMs by remember { mutableLongStateOf(0L) }
     var doubleTapHint by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(videoId) {
+        if (videoId > 0L) {
+            prefs.markRecentlyPlayed(videoId)
+        }
+    }
 
     LaunchedEffect(activity) {
         val current = activity?.window?.attributes?.screenBrightness ?: -1f
@@ -200,16 +229,23 @@ fun VideoPlayerScreen(
         }
         exoPlayer.addListener(listener)
         onDispose {
+            prefs.savePlaybackPosition(videoId, exoPlayer.currentPosition, exoPlayer.duration)
             onPlayingChanged(false)
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
     }
 
+    // Poll position and periodically save continue-watching progress
     LaunchedEffect(exoPlayer) {
+        var tick = 0
         while (true) {
             positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             durationMs = exoPlayer.duration.coerceAtLeast(durationMs)
+            tick++
+            if (tick % 8 == 0 && videoId > 0L && durationMs > 0L) {
+                prefs.savePlaybackPosition(videoId, positionMs, durationMs)
+            }
             delay(250L)
         }
     }
@@ -287,7 +323,7 @@ fun VideoPlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .onSizeChanged { containerSize = it }
-            .pointerInput(isLocked, isInPipMode, containerSize, durationMs) {
+            .pointerInput(isLocked, isInPipMode, containerSize, durationMs, doubleTapMs) {
                 if (isInPipMode) return@pointerInput
                 detectTapGestures(
                     onTap = {
@@ -297,21 +333,24 @@ fun VideoPlayerScreen(
                         if (isLocked) return@detectTapGestures
                         val halfWidth = containerSize.width / 2f
                         if (offset.x < halfWidth) {
-                            val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                            val target = (exoPlayer.currentPosition - doubleTapMs).coerceAtLeast(0L)
                             exoPlayer.seekTo(target)
                             positionMs = target
-                            doubleTapHint = "-10s"
+                            doubleTapHint = "-${prefs.doubleTapSeekSec}s"
                         } else {
-                            val target = (exoPlayer.currentPosition + 10_000L)
+                            val target = (exoPlayer.currentPosition + doubleTapMs)
                                 .coerceAtMost(durationMs.coerceAtLeast(0L))
                             exoPlayer.seekTo(target)
                             positionMs = target
-                            doubleTapHint = "+10s"
+                            doubleTapHint = "+${prefs.doubleTapSeekSec}s"
                         }
                     }
                 )
             }
-            .pointerInput(isLocked, isInPipMode, containerSize, durationMs) {
+            .pointerInput(
+                isLocked, isInPipMode, containerSize, durationMs,
+                prefs.gestureBrightness, prefs.gestureVolume, prefs.gestureSeek
+            ) {
                 if (isInPipMode) return@pointerInput
                 detectDragGestures(
                     onDragStart = { startOffset ->
@@ -326,7 +365,7 @@ fun VideoPlayerScreen(
                         if (startOffset.x < 0f) return@detectDragGestures
                     },
                     onDragEnd = {
-                        if (gestureMode == GestureMode.SEEK && !isLocked) {
+                        if (gestureMode == GestureMode.SEEK && !isLocked && prefs.gestureSeek) {
                             exoPlayer.seekTo(seekPreviewMs)
                             positionMs = seekPreviewMs
                         }
@@ -343,11 +382,11 @@ fun VideoPlayerScreen(
 
                         if (gestureMode == GestureMode.NONE) {
                             gestureMode = if (abs(dragAmount.x) > abs(dragAmount.y)) {
-                                GestureMode.SEEK
+                                if (prefs.gestureSeek) GestureMode.SEEK else GestureMode.NONE
                             } else if (change.position.x < containerSize.width / 2f) {
-                                GestureMode.BRIGHTNESS
+                                if (prefs.gestureBrightness) GestureMode.BRIGHTNESS else GestureMode.NONE
                             } else {
-                                GestureMode.VOLUME
+                                if (prefs.gestureVolume) GestureMode.VOLUME else GestureMode.NONE
                             }
                         }
 
@@ -381,7 +420,7 @@ fun VideoPlayerScreen(
                 )
             }
     ) {
-        // Media3 PlayerView
+        // Media3 PlayerView with subtitle scale
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -389,6 +428,7 @@ fun VideoPlayerScreen(
                     player = exoPlayer
                     useController = false
                     resizeMode = RESIZE_MODES[resizeIndex].first
+                    subtitleView?.setFractionalTextSize(0.0533f * prefs.subtitleScale)
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -397,17 +437,17 @@ fun VideoPlayerScreen(
             },
             update = { view ->
                 view.resizeMode = RESIZE_MODES[resizeIndex].first
+                view.subtitleView?.setFractionalTextSize(0.0533f * prefs.subtitleScale)
             }
         )
 
         if (!isInPipMode) {
-            // Gesture HUD overlay (Brightness / Volume / Seek)
             if (gestureMode != GestureMode.NONE) {
                 Surface(
                     modifier = Modifier.align(Alignment.Center),
-                    color = Color(0xCC0D0F14),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                    color = Color(0xCC0A0B10),
+                    shape = RoundedCornerShape(18.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
@@ -477,13 +517,12 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // Double tap ±10s indicator
             doubleTapHint?.let { hint ->
                 Surface(
                     modifier = Modifier
                         .align(if (hint.startsWith("-")) Alignment.CenterStart else Alignment.CenterEnd)
                         .padding(horizontal = 36.dp),
-                    color = Color(0xBF0D0F14),
+                    color = Color(0xBF0A0B10),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
@@ -501,7 +540,6 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // Locked state button
             AnimatedVisibility(
                 visible = controlsVisible && isLocked,
                 enter = fadeIn(),
@@ -512,9 +550,9 @@ fun VideoPlayerScreen(
                     .displayCutoutPadding()
             ) {
                 Surface(
-                    color = Color(0xBF0D0F14),
+                    color = Color(0xBF0A0B10),
                     shape = CircleShape,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
                 ) {
                     IconButton(onClick = { isLocked = false }) {
                         Icon(
@@ -526,7 +564,6 @@ fun VideoPlayerScreen(
                 }
             }
 
-            // Full premium controls overlay
             AnimatedVisibility(
                 visible = controlsVisible && !isLocked,
                 enter = fadeIn(),
@@ -534,14 +571,13 @@ fun VideoPlayerScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Top bar (safe from status bar & display cutout)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.84f), Color.Transparent)
+                                    listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent)
                                 )
                             )
                             .statusBarsPadding()
@@ -574,26 +610,25 @@ fun VideoPlayerScreen(
                         }
                     }
 
-                    // Center transport controls (always fits cleanly)
                     Row(
                         modifier = Modifier.align(Alignment.Center),
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            color = Color(0x990D0F14),
+                            color = Color(0x99111318),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                            modifier = Modifier.size(52.dp)
+                            modifier = Modifier.size(54.dp)
                         ) {
                             IconButton(onClick = {
-                                val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                                val target = (exoPlayer.currentPosition - doubleTapMs).coerceAtLeast(0L)
                                 exoPlayer.seekTo(target)
                                 positionMs = target
                             }) {
                                 Icon(
                                     imageVector = Icons.Default.FastRewind,
-                                    contentDescription = "Rewind 10 seconds",
+                                    contentDescription = "Rewind",
                                     tint = Color.White,
                                     modifier = Modifier.size(26.dp)
                                 )
@@ -603,7 +638,9 @@ fun VideoPlayerScreen(
                         Surface(
                             color = MaterialTheme.colorScheme.primary,
                             shape = CircleShape,
-                            modifier = Modifier.size(68.dp)
+                            modifier = Modifier
+                                .size(72.dp)
+                                .scale(playButtonScale)
                         ) {
                             IconButton(onClick = {
                                 if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
@@ -611,27 +648,27 @@ fun VideoPlayerScreen(
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = Color(0xFF0D0F14),
-                                    modifier = Modifier.size(38.dp)
+                                    tint = Color(0xFF050508),
+                                    modifier = Modifier.size(40.dp)
                                 )
                             }
                         }
 
                         Surface(
-                            color = Color(0x990D0F14),
+                            color = Color(0x99111318),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                            modifier = Modifier.size(52.dp)
+                            modifier = Modifier.size(54.dp)
                         ) {
                             IconButton(onClick = {
-                                val target = (exoPlayer.currentPosition + 10_000L)
+                                val target = (exoPlayer.currentPosition + doubleTapMs)
                                     .coerceAtMost(durationMs.coerceAtLeast(0L))
                                 exoPlayer.seekTo(target)
                                 positionMs = target
                             }) {
                                 Icon(
                                     imageVector = Icons.Default.FastForward,
-                                    contentDescription = "Forward 10 seconds",
+                                    contentDescription = "Forward",
                                     tint = Color.White,
                                     modifier = Modifier.size(26.dp)
                                 )
@@ -639,14 +676,13 @@ fun VideoPlayerScreen(
                         }
                     }
 
-                    // Bottom bar: timeline + scrollable pill actions (never clips)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.92f))
                                 )
                             )
                             .navigationBarsPadding()
@@ -675,9 +711,9 @@ fun VideoPlayerScreen(
                                     .weight(1f)
                                     .padding(horizontal = 10.dp),
                                 colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    thumbColor = MaterialTheme.colorScheme.secondary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.24f)
                                 )
                             )
                             Text(
@@ -732,7 +768,6 @@ fun VideoPlayerScreen(
             }
         }
 
-        // Audio / Subtitle language selection dialog
         if (trackDialog != TrackDialogType.NONE) {
             val isAudio = trackDialog == TrackDialogType.AUDIO
             val options = if (isAudio) audioTracks else subtitleTracks
@@ -837,7 +872,7 @@ private fun ControlPillButton(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0x99161A22))
+            .background(Color(0xA6111318))
             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),

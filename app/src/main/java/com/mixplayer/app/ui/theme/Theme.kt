@@ -5,22 +5,33 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFF6E2E),      // VLC-inspired warm orange accent
-    onPrimary = Color(0xFF0D0F14),
-    secondary = Color(0xFF2EA8FF),    // MX-inspired cool blue accent
-    background = Color(0xFF0D0F14),
-    onBackground = Color(0xFFF2F4F8),
-    surface = Color(0xFF161A22),
-    onSurface = Color(0xFFF2F4F8),
-    surfaceVariant = Color(0xFF222834),
-    onSurfaceVariant = Color(0xFFA7B0C0)
-)
+enum class AccentPreset(val label: String, val primary: Color, val secondary: Color) {
+    ELECTRIC_PURPLE("Electric Purple", Color(0xFF9B5CFF), Color(0xFF00E5FF)),
+    CYBER_CYAN("Cyber Cyan", Color(0xFF00E5FF), Color(0xFF9B5CFF)),
+    CINEMA_CRIMSON("Cinema Crimson", Color(0xFFFF3B5C), Color(0xFF00D4FF)),
+    AURORA_EMERALD("Aurora Emerald", Color(0xFF00E6A8), Color(0xFF7C4DFF))
+}
 
 @Composable
-fun MixPlayerTheme(content: @Composable () -> Unit) {
+fun MixPlayerTheme(
+    accentPreset: AccentPreset = AccentPreset.ELECTRIC_PURPLE,
+    content: @Composable () -> Unit
+) {
+    val colorScheme = darkColorScheme(
+        primary = accentPreset.primary,
+        onPrimary = Color(0xFF050508),
+        secondary = accentPreset.secondary,
+        onSecondary = Color(0xFF050508),
+        background = Color(0xFF000000),      // Pure AMOLED black
+        onBackground = Color(0xFFF5F7FA),
+        surface = Color(0xFF111318),         // Deep charcoal surface
+        onSurface = Color(0xFFF5F7FA),
+        surfaceVariant = Color(0xFF1B1F2A),  // Elevated charcoal
+        onSurfaceVariant = Color(0xFF9AA3B5)
+    )
+
     MaterialTheme(
-        colorScheme = DarkColors,
+        colorScheme = colorScheme,
         content = content
     )
 }

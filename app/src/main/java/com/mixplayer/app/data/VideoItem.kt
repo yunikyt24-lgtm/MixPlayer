@@ -8,8 +8,24 @@ data class VideoItem(
     val uri: Uri,
     val durationMs: Long,
     val sizeBytes: Long,
-    val folderName: String
-)
+    val folderName: String,
+    val width: Int = 0,
+    val height: Int = 0,
+    val dateAddedSec: Long = 0L
+) {
+    val resolutionBadge: String?
+        get() {
+            val maxDim = maxOf(width, height)
+            return when {
+                maxDim >= 3800 -> "4K"
+                maxDim >= 1900 -> "1080p"
+                maxDim >= 1200 -> "720p"
+                maxDim >= 640 -> "480p"
+                maxDim > 0 -> "SD"
+                else -> null
+            }
+        }
+}
 
 fun formatDuration(ms: Long): String {
     if (ms <= 0L) return "00:00"
