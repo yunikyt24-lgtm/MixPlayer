@@ -172,53 +172,89 @@ fun SettingsScreen(
                     }
                 }
 
-                // Theme Customization
+                // Theme Customization (8 Dark Themes)
                 item {
-                SettingsSection(title = "Theme", icon = Icons.Default.Palette) {
-                    Text(
-                        text = "Accent Color",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        AccentPreset.entries.forEach { preset ->
-                            val selected = prefs.accentPreset == preset
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(preset.primary)
-                                    .border(
-                                        width = if (selected) 3.dp else 1.dp,
-                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.2f),
-                                        shape = CircleShape
-                                    )
-                                    .clickable { prefs.updateAccent(preset) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = preset.label,
-                                        tint = Color.Black,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                    SettingsSection(title = "Dark Theme Palette", icon = Icons.Default.Palette) {
+                        Text(
+                            text = "Select a theme to restyle surfaces, glass, glow & player HUD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AccentPreset.entries.chunked(2).forEach { rowPresets ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowPresets.forEach { preset ->
+                                        val selected = prefs.accentPreset == preset
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    if (selected) {
+                                                        Brush.horizontalGradient(
+                                                            listOf(
+                                                                preset.primary.copy(alpha = 0.22f),
+                                                                preset.secondary.copy(alpha = 0.16f)
+                                                            )
+                                                        )
+                                                    } else {
+                                                        Brush.horizontalGradient(
+                                                            listOf(preset.surfaceVariant, preset.surfaceVariant)
+                                                        )
+                                                    }
+                                                )
+                                                .border(
+                                                    width = if (selected) 1.5.dp else 1.dp,
+                                                    color = if (selected) preset.primary else Color.White.copy(alpha = 0.08f),
+                                                    shape = RoundedCornerShape(14.dp)
+                                                )
+                                                .clickable { prefs.updateAccent(preset) }
+                                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Brush.linearGradient(listOf(preset.primary, preset.secondary))
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        if (selected) Color.White else Color.White.copy(alpha = 0.25f),
+                                                        CircleShape
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = preset.label,
+                                                        tint = Color.Black,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = preset.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = prefs.accentPreset.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
-            }
 
             // Playback Customization
             item {

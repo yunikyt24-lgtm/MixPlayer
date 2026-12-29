@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Pure AMOLED black canvas with subtle ambient aurora glows in primary/secondary accents.
+ * Pure AMOLED black canvas with dynamic ambient aurora glows matching the active theme palette.
  */
 @Composable
 fun AmbientAuroraBackground(
@@ -45,16 +45,16 @@ fun AmbientAuroraBackground(
             .background(Color.Black)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(primary.copy(alpha = 0.14f), Color.Transparent),
+                    colors = listOf(primary.copy(alpha = 0.18f), Color.Transparent),
                     center = Offset(120f, 120f),
-                    radius = 780f
+                    radius = 840f
                 )
             )
             .background(
                 Brush.radialGradient(
-                    colors = listOf(secondary.copy(alpha = 0.10f), Color.Transparent),
+                    colors = listOf(secondary.copy(alpha = 0.13f), Color.Transparent),
                     center = Offset(950f, 1850f),
-                    radius = 840f
+                    radius = 880f
                 )
             ),
         content = content
@@ -62,7 +62,7 @@ fun AmbientAuroraBackground(
 }
 
 /**
- * Frosted obsidian glass card with diagonal luminous rim-light border.
+ * Frosted theme-tinted glass card with diagonal luminous rim-light border.
  */
 @Composable
 fun LuxuryGlassCard(
@@ -75,17 +75,18 @@ fun LuxuryGlassCard(
     val shape: Shape = RoundedCornerShape(cornerRadius)
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
+    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
 
     val borderBrush = if (glowAccent) {
         Brush.linearGradient(
-            listOf(primary.copy(alpha = 0.65f), secondary.copy(alpha = 0.55f))
+            listOf(primary.copy(alpha = 0.72f), secondary.copy(alpha = 0.62f))
         )
     } else {
         Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.14f),
-                primary.copy(alpha = 0.14f),
-                Color.White.copy(alpha = 0.05f)
+                primary.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.12f),
+                secondary.copy(alpha = 0.20f)
             )
         )
     }
@@ -98,7 +99,7 @@ fun LuxuryGlassCard(
             .border(BorderStroke(1.dp, borderBrush), shape)
             .then(clickableModifier),
         shape = shape,
-        color = Color(0xCC0D0F16)
+        color = surfaceColor
     ) {
         Column(content = content)
     }
@@ -129,13 +130,15 @@ fun ResolutionGlowBadge(
 }
 
 /**
- * Frosted glass time badge with tabular numerals so digits never jitter.
+ * Frosted theme-tinted time badge with tabular numerals so digits never jitter.
  */
 @Composable
 fun DurationGlassChip(
     text: String,
     modifier: Modifier = Modifier
 ) {
+    val surface = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
+    val accentBorder = MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f)
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(
@@ -145,14 +148,14 @@ fun DurationGlassChip(
         color = Color.White,
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xB806070B))
-            .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+            .background(surface)
+            .border(0.5.dp, accentBorder, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     )
 }
 
 /**
- * Gradient linear progress indicator with rounded ends for luxury video progress bars.
+ * Gradient linear progress indicator matching active theme colors.
  */
 @Composable
 fun NeonProgressBar(

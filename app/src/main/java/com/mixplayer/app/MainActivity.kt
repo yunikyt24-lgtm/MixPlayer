@@ -444,7 +444,7 @@ private fun FloatingBottomNav(
             .fillMaxWidth()
             .border(BorderStroke(1.dp, rimBrush), RoundedCornerShape(28.dp)),
         shape = RoundedCornerShape(28.dp),
-        color = Color(0xEB090B11),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
         tonalElevation = 10.dp
     ) {
         Row(

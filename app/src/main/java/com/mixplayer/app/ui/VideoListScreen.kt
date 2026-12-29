@@ -424,8 +424,8 @@ private fun GlassIconCircle(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xCC0D0F16),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)),
         modifier = Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(12.dp))

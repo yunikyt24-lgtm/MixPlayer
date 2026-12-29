@@ -322,9 +322,9 @@ fun HomeDashboardScreen(
                     shape = RoundedCornerShape(18.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.secondary,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-                        focusedContainerColor = Color(0xCC0D0F16),
-                        unfocusedContainerColor = Color(0xCC0D0F16)
+                        unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                        focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -380,23 +380,24 @@ fun HomeDashboardScreen(
                                     val selected = filter == activeFilter
                                     val primary = MaterialTheme.colorScheme.primary
                                     val secondary = MaterialTheme.colorScheme.secondary
+                                    val unselectedSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(20.dp))
                                             .background(
                                                 if (selected) {
                                                     Brush.horizontalGradient(
-                                                        listOf(primary.copy(alpha = 0.28f), secondary.copy(alpha = 0.22f))
+                                                        listOf(primary.copy(alpha = 0.30f), secondary.copy(alpha = 0.24f))
                                                     )
                                                 } else {
                                                     Brush.horizontalGradient(
-                                                        listOf(Color(0xCC0D0F16), Color(0xCC0D0F16))
+                                                        listOf(unselectedSurface, unselectedSurface)
                                                     )
                                                 }
                                             )
                                             .border(
                                                 1.dp,
-                                                if (selected) secondary.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.1f),
+                                                if (selected) secondary.copy(alpha = 0.80f) else primary.copy(alpha = 0.20f),
                                                 RoundedCornerShape(20.dp)
                                             )
                                             .clickable { activeFilter = filter }
@@ -567,12 +568,12 @@ private fun FuturisticHeaderAction(
     val border = if (accent) {
         Brush.linearGradient(listOf(primary.copy(alpha = 0.7f), secondary.copy(alpha = 0.7f)))
     } else {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f)))
+        Brush.linearGradient(listOf(primary.copy(alpha = 0.28f), secondary.copy(alpha = 0.16f)))
     }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xCC0D0F16),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
         border = BorderStroke(1.dp, border),
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
