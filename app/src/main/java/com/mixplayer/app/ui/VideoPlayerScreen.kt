@@ -151,6 +151,7 @@ fun VideoPlayerScreen(
     isInPipMode: Boolean,
     onEnterPip: () -> Unit,
     onPlayingChanged: (Boolean) -> Unit,
+    onVideoEnded: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -253,6 +254,9 @@ fun VideoPlayerScreen(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                if (playbackState == Player.STATE_ENDED) {
+                    onVideoEnded()
+                }
             }
 
             override fun onTracksChanged(tracks: Tracks) {

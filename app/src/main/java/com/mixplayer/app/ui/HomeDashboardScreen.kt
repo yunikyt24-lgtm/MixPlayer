@@ -73,7 +73,11 @@ fun HomeDashboardScreen(
     val continueWatching = remember(videos, prefs.positionsMap, prefs.recentIds) {
         val ordered = prefs.recentIds.mapNotNull { videoMap[it] }
         val inProgress = ordered.filter { prefs.getPlaybackPosition(it.id) > 1_500L }
-        if (inProgress.isNotEmpty()) inProgress else videos.filter { prefs.getPlaybackPosition(it.id) > 1_500L }
+        when {
+            inProgress.isNotEmpty() -> inProgress
+            ordered.isNotEmpty() -> ordered.take(8)
+            else -> videos.filter { prefs.getPlaybackPosition(it.id) > 1_500L }.ifEmpty { videos.take(8) }
+        }
     }
 
     val recentlyPlayed = remember(videos, prefs.recentIds) {

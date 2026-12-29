@@ -177,6 +177,20 @@ class MainActivity : ComponentActivity() {
                         isInPipMode = inPipModeState.value,
                         onEnterPip = { enterPipMode() },
                         onPlayingChanged = { playing -> isVideoPlaying = playing },
+                        onVideoEnded = {
+                            val list = if (prefs.vaultVideoIds.contains(activeVideoId)) {
+                                videos.filter { prefs.vaultVideoIds.contains(it.id) }
+                            } else {
+                                publicVideos
+                            }
+                            val idx = list.indexOfFirst { it.id == activeVideoId }
+                            if (idx >= 0 && idx + 1 < list.size) {
+                                val next = list[idx + 1]
+                                activeVideoId = next.id
+                                activeUri = next.uri
+                                activeTitle = next.title
+                            }
+                        },
                         onBack = { activeUri = null }
                     )
                 } else {
