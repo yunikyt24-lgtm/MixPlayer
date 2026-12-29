@@ -2,6 +2,7 @@ package com.mixplayer.app.ui
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,7 +46,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,10 +65,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.VideoItem
 import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.data.formatFileSize
+import com.mixplayer.app.ui.components.AmbientAuroraBackground
+import com.mixplayer.app.ui.components.DurationGlassChip
+import com.mixplayer.app.ui.components.LuxuryGlassCard
+import com.mixplayer.app.ui.components.NeonProgressBar
+import com.mixplayer.app.ui.components.ResolutionGlowBadge
 import com.mixplayer.app.ui.components.VideoThumbnail
 
 private enum class SortOption(val label: String) {
@@ -130,177 +136,177 @@ fun VideoLibraryScreen(
         BackHandler { selectedFolder = null }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (selectedFolder != null) {
-                IconButton(onClick = { selectedFolder = null }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+    AmbientAuroraBackground {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Futuristic Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (selectedFolder != null) {
+                    GlassIconCircle(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back to folders",
-                        tint = MaterialTheme.colorScheme.onBackground
+                        onClick = { selectedFolder = null }
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (foldersMode && selectedFolder == null) "STORAGE" else "MEDIA COLLECTION",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 1.2.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Text(
+                        text = selectedFolder ?: if (foldersMode) "Folders" else "Video Library",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (foldersMode && selectedFolder == null) {
+                            "${folders.size} folders • ${videos.size} videos"
+                        } else {
+                            "${displayedVideos.size} videos • ${sortOption.label}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!foldersMode || selectedFolder != null) {
+                        Box {
+                            GlassIconCircle(
+                                icon = Icons.AutoMirrored.Filled.Sort,
+                                contentDescription = "Sort videos",
+                                onClick = { showSortMenu = true }
+                            )
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false },
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ) {
+                                SortOption.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = option.label,
+                                                color = if (option == sortOption) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                fontWeight = if (option == sortOption) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        onClick = {
+                                            sortOption = option
+                                            showSortMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        GlassIconCircle(
+                            icon = if (prefs.isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                            contentDescription = "Toggle Grid/List",
+                            onClick = { prefs.updateGridView(!prefs.isGridView) }
+                        )
+                    }
+                    GlassIconCircle(
+                        icon = Icons.Default.Refresh,
+                        contentDescription = "Refresh",
+                        onClick = onRefresh
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f).padding(start = if (selectedFolder == null) 6.dp else 0.dp)) {
-                Text(
-                    text = selectedFolder ?: if (foldersMode) "Folders" else "Video Library",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (foldersMode && selectedFolder == null) {
-                        "${folders.size} folders • ${videos.size} videos"
-                    } else {
-                        "${displayedVideos.size} videos • ${sortOption.label}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
 
-            if (!foldersMode || selectedFolder != null) {
-                Box {
-                    IconButton(onClick = { showSortMenu = true }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Sort,
-                            contentDescription = "Sort videos",
-                            tint = MaterialTheme.colorScheme.onBackground
+            if (isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            } else if (foldersMode && selectedFolder == null) {
+                if (folders.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No video folders found.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    DropdownMenu(
-                        expanded = showSortMenu,
-                        onDismissRequest = { showSortMenu = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 124.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        SortOption.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = option.label,
-                                        color = if (option == sortOption) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        fontWeight = if (option == sortOption) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                onClick = {
-                                    sortOption = option
-                                    showSortMenu = false
-                                }
+                        items(folders, key = { it.name }) { folder ->
+                            FolderLuxuryCard(
+                                folder = folder,
+                                onClick = { selectedFolder = folder.name }
                             )
                         }
                     }
                 }
-                IconButton(onClick = { prefs.updateGridView(!prefs.isGridView) }) {
-                    Icon(
-                        imageVector = if (prefs.isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                        contentDescription = "Toggle Grid/List",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-            }
-
-            IconButton(onClick = onRefresh) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-        }
-
-        if (isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-        } else if (foldersMode && selectedFolder == null) {
-            if (folders.isEmpty()) {
+            } else if (displayedVideos.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "No video folders found.",
+                        text = "No videos found.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            } else if (prefs.isGridView) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 164.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 124.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(folders, key = { it.name }) { folder ->
-                        FolderLuxuryCard(
-                            folder = folder,
-                            onClick = { selectedFolder = folder.name }
+                    items(displayedVideos, key = { it.id }) { video ->
+                        val saved = prefs.getPlaybackPosition(video.id)
+                        val progress = if (saved > 1_500L && video.durationMs > 0L) {
+                            (saved.toFloat() / video.durationMs).coerceIn(0f, 1f)
+                        } else 0f
+                        VideoGridCard(
+                            video = video,
+                            progressFraction = progress,
+                            isFavourite = prefs.favourites.contains(video.id),
+                            onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                            onMoreClick = { actionTarget = video },
+                            onClick = { onVideoClick(video, displayedVideos) }
                         )
                     }
                 }
-            }
-        } else if (displayedVideos.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No videos found.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else if (prefs.isGridView) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 160.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 120.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(displayedVideos, key = { it.id }) { video ->
-                    val saved = prefs.getPlaybackPosition(video.id)
-                    val progress = if (saved > 1_500L && video.durationMs > 0L) {
-                        (saved.toFloat() / video.durationMs).coerceIn(0f, 1f)
-                    } else 0f
-                    VideoGridCard(
-                        video = video,
-                        progressFraction = progress,
-                        isFavourite = prefs.favourites.contains(video.id),
-                        onToggleFavourite = { prefs.toggleFavourite(video.id) },
-                        onMoreClick = { actionTarget = video },
-                        onClick = { onVideoClick(video, displayedVideos) }
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(displayedVideos, key = { it.id }) { video ->
-                    val saved = prefs.getPlaybackPosition(video.id)
-                    val progress = if (saved > 1_500L && video.durationMs > 0L) {
-                        (saved.toFloat() / video.durationMs).coerceIn(0f, 1f)
-                    } else 0f
-                    CompactVideoCard(
-                        video = video,
-                        progressFraction = progress,
-                        isFavourite = prefs.favourites.contains(video.id),
-                        onToggleFavourite = { prefs.toggleFavourite(video.id) },
-                        onMoreClick = { actionTarget = video },
-                        onClick = { onVideoClick(video, displayedVideos) }
-                    )
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 124.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(displayedVideos, key = { it.id }) { video ->
+                        val saved = prefs.getPlaybackPosition(video.id)
+                        val progress = if (saved > 1_500L && video.durationMs > 0L) {
+                            (saved.toFloat() / video.durationMs).coerceIn(0f, 1f)
+                        } else 0f
+                        CompactVideoCard(
+                            video = video,
+                            progressFraction = progress,
+                            isFavourite = prefs.favourites.contains(video.id),
+                            onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                            onMoreClick = { actionTarget = video },
+                            onClick = { onVideoClick(video, displayedVideos) }
+                        )
+                    }
                 }
             }
         }
     }
 
-    // Video Quick Actions Dialog
     actionTarget?.let { target ->
         val isFav = prefs.favourites.contains(target.id)
         AlertDialog(
@@ -381,7 +387,6 @@ fun VideoLibraryScreen(
         )
     }
 
-    // Media Info Dialog
     infoTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { infoTarget = null },
@@ -408,6 +413,32 @@ fun VideoLibraryScreen(
                 TextButton(onClick = { infoTarget = null }) { Text("OK") }
             }
         )
+    }
+}
+
+@Composable
+private fun GlassIconCircle(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xCC0D0F16),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(19.dp)
+            )
+        }
     }
 }
 
@@ -445,13 +476,10 @@ private fun FolderLuxuryCard(
     folder: FolderGroup,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surface
+    LuxuryGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -460,7 +488,7 @@ private fun FolderLuxuryCard(
             Box(
                 modifier = Modifier
                     .size(54.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(15.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(
@@ -468,14 +496,24 @@ private fun FolderLuxuryCard(
                                 MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
                             )
                         )
+                    )
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                            )
+                        ),
+                        RoundedCornerShape(15.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Folder,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(27.dp)
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
@@ -483,7 +521,7 @@ private fun FolderLuxuryCard(
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -491,7 +529,7 @@ private fun FolderLuxuryCard(
                 Text(
                     text = "${folder.videos.size} ${if (folder.videos.size == 1) "video" else "videos"} • ${formatFileSize(folder.totalSizeBytes)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
             Icon(
@@ -512,101 +550,91 @@ private fun VideoGridCard(
     onMoreClick: () -> Unit,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surface
+    LuxuryGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        onClick = onClick
     ) {
-        Column {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(112.dp)
+        ) {
+            VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(106.dp)
-            ) {
-                VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
-                video.resolutionBadge?.let { badge ->
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(MaterialTheme.colorScheme.secondary)
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
+                        )
                     )
-                }
-                IconButton(
-                    onClick = onToggleFavourite,
+            )
+            video.resolutionBadge?.let { badge ->
+                ResolutionGlowBadge(
+                    text = badge,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Favourite",
-                        tint = if (isFavourite) MaterialTheme.colorScheme.primary else Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    text = formatDuration(video.durationMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color.Black.copy(alpha = 0.8f))
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                        .align(Alignment.TopStart)
+                        .padding(7.dp)
                 )
-                if (progressFraction > 0.01f) {
-                    LinearProgressIndicator(
-                        progress = { progressFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .align(Alignment.BottomCenter),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.White.copy(alpha = 0.25f)
-                    )
-                }
             }
-            Row(
+            IconButton(
+                onClick = onToggleFavourite,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .align(Alignment.TopEnd)
+                    .size(32.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = formatFileSize(video.sizeBytes),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "More actions",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Favourite",
+                    tint = if (isFavourite) MaterialTheme.colorScheme.primary else Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            DurationGlassChip(
+                text = formatDuration(video.durationMs),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(7.dp)
+            )
+            if (progressFraction > 0.01f) {
+                NeonProgressBar(
+                    progress = progressFraction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .align(Alignment.BottomCenter)
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 11.dp, end = 2.dp, top = 9.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = formatFileSize(video.sizeBytes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "More actions",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

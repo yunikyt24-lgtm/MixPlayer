@@ -30,6 +30,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,12 +38,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
@@ -62,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -424,50 +429,72 @@ private fun FloatingBottomNav(
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val rimBrush = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = 0.16f),
+            primary.copy(alpha = 0.25f),
+            secondary.copy(alpha = 0.22f)
+        )
+    )
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
-        shape = RoundedCornerShape(26.dp),
-        color = Color(0xE6111318),
-        tonalElevation = 8.dp
+            .border(BorderStroke(1.dp, rimBrush), RoundedCornerShape(28.dp)),
+        shape = RoundedCornerShape(28.dp),
+        color = Color(0xEB090B11),
+        tonalElevation = 10.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppTab.entries.forEach { tab ->
                 val selected = tab == activeTab
                 val tint by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                     label = "navTint"
                 )
                 val bgColor by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                    targetValue = if (selected) primary.copy(alpha = 0.22f) else Color.Transparent,
                     label = "navBg"
                 )
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(bgColor)
                         .clickable { onSelect(tab) }
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    if (selected) {
+                        Box(
+                            modifier = Modifier
+                                .width(20.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Brush.horizontalGradient(listOf(primary, secondary)))
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                    } else {
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
-                        tint = tint,
-                        modifier = Modifier.size(22.dp)
+                        tint = if (selected) secondary else tint,
+                        modifier = Modifier.size(21.dp)
                     )
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
                         color = tint,
                         maxLines = 1,
                         softWrap = false,

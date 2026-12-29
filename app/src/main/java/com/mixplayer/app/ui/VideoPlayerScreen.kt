@@ -141,6 +141,7 @@ import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.RepeatModeOption
 import com.mixplayer.app.data.VideoRepository
 import com.mixplayer.app.data.formatDuration
+import com.mixplayer.app.ui.components.NeonProgressBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import java.util.Locale
@@ -835,12 +836,20 @@ fun VideoPlayerScreen(
             if (gestureMode != GestureMode.NONE) {
                 Surface(
                     modifier = Modifier.align(Alignment.Center),
-                    color = Color(0xCC0A0B10),
-                    shape = RoundedCornerShape(18.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                    color = Color(0xCC090A10),
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                            )
+                        )
+                    )
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                        modifier = Modifier.padding(horizontal = 26.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         when (gestureMode) {
@@ -851,17 +860,20 @@ fun VideoPlayerScreen(
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(30.dp)
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LinearProgressIndicator(
-                                    progress = { brightnessLevel },
-                                    modifier = Modifier.width(120.dp),
-                                    color = MaterialTheme.colorScheme.primary
+                                Spacer(modifier = Modifier.height(10.dp))
+                                NeonProgressBar(
+                                    progress = brightnessLevel,
+                                    modifier = Modifier
+                                        .width(128.dp)
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(50))
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = "${(brightnessLevel * 100).roundToInt()}%",
                                     color = Color.White,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
 
@@ -872,41 +884,44 @@ fun VideoPlayerScreen(
                                     tint = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.size(30.dp)
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LinearProgressIndicator(
-                                    progress = { volumeLevel },
-                                    modifier = Modifier.width(120.dp),
-                                    color = MaterialTheme.colorScheme.secondary
+                                Spacer(modifier = Modifier.height(10.dp))
+                                NeonProgressBar(
+                                    progress = volumeLevel,
+                                    modifier = Modifier
+                                        .width(128.dp)
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(50))
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = "${(volumeLevel * 100).roundToInt()}%",
                                     color = Color.White,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
 
                             GestureMode.SEEK -> {
                                 Text(
                                     text = formatDuration(seekPreviewMs),
-                                    style = MaterialTheme.typography.headlineSmall,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                                     color = Color.White,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "/ ${formatDuration(durationMs)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.75f)
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.secondary
                                 )
                             }
 
                             GestureMode.PINCH_PAN -> {
                                 Text(
-                                    text = "Zoom ${(zoomScale * 100).roundToInt()}%",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = "ZOOM ${(zoomScale * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.secondary,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold
                                 )
                             }
 
@@ -927,8 +942,12 @@ fun VideoPlayerScreen(
                             }
                         )
                         .padding(horizontal = 36.dp, vertical = 68.dp),
-                    color = Color(0xCC0A0B10),
-                    shape = RoundedCornerShape(16.dp)
+                    color = Color(0xCC090A10),
+                    shape = RoundedCornerShape(18.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -938,7 +957,7 @@ fun VideoPlayerScreen(
                             Icon(
                                 imageVector = if (hint.startsWith("-")) Icons.Default.FastRewind else Icons.Default.FastForward,
                                 contentDescription = null,
-                                tint = Color.White
+                                tint = MaterialTheme.colorScheme.secondary
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                         }
@@ -957,18 +976,20 @@ fun VideoPlayerScreen(
                     .displayCutoutPadding()
             ) {
                 Surface(
-                    color = Color(0xBF0A0B10),
+                    color = Color(0xCC090A10),
                     shape = CircleShape,
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                        Brush.linearGradient(
+                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                        )
                     )
                 ) {
                     IconButton(onClick = { isLocked = false }) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = "Unlock screen",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.secondary
                         )
                     }
                 }
@@ -981,69 +1002,99 @@ fun VideoPlayerScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Top bar
-                    Row(
+                    // Futuristic Floating Top Glass Capsule
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent)
-                                )
-                            )
                             .statusBarsPadding()
                             .displayCutoutPadding()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        color = Color(0xB8090B11),
+                        shape = RoundedCornerShape(20.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
                     ) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = Color.White
-                            )
-                        }
-                        Text(
-                            text = title,
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (zoomScale > 1.02f) {
-                            TextButton(onClick = {
-                                zoomScale = 1f
-                                panOffset = Offset.Zero
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color.White
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (abs(currentSpeed - 1.0f) > 0.02f || sleepRemainingSec > 0 || prefs.audioBoostPercent > 100) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (abs(currentSpeed - 1.0f) > 0.02f) {
+                                            Text(
+                                                text = "${currentSpeed}x",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        if (prefs.audioBoostPercent > 100) {
+                                            Text(
+                                                text = "BOOST ${prefs.audioBoostPercent}%",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        if (sleepRemainingSec > 0) {
+                                            Text(
+                                                text = "SLEEP ${(sleepRemainingSec + 59) / 60}m",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (zoomScale > 1.02f) {
+                                TextButton(onClick = {
+                                    zoomScale = 1f
+                                    panOffset = Offset.Zero
+                                }) {
+                                    Text("1x", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                            IconButton(onClick = {
+                                val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                                activity?.requestedOrientation = if (isLandscape) {
+                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                } else {
+                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                }
                             }) {
-                                Text("1x", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                Icon(
+                                    imageVector = Icons.Default.ScreenRotation,
+                                    contentDescription = "Rotate screen",
+                                    tint = Color.White
+                                )
                             }
-                        }
-                        IconButton(onClick = {
-                            val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                            activity?.requestedOrientation = if (isLandscape) {
-                                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                            } else {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            IconButton(onClick = onEnterPip) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureInPictureAlt,
+                                    contentDescription = "Picture in Picture",
+                                    tint = Color.White
+                                )
                             }
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.ScreenRotation,
-                                contentDescription = "Rotate screen",
-                                tint = Color.White
-                            )
-                        }
-                        IconButton(onClick = onEnterPip) {
-                            Icon(
-                                imageVector = Icons.Default.PictureInPictureAlt,
-                                contentDescription = "Picture in Picture",
-                                tint = Color.White
-                            )
                         }
                     }
 
-                    // Center transport controls
+                    // Luminous Center Transport Cluster
                     Row(
                         modifier = Modifier.align(Alignment.Center),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1068,21 +1119,43 @@ fun VideoPlayerScreen(
                             }
                         )
 
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = CircleShape,
+                        Box(
                             modifier = Modifier
-                                .size(70.dp)
+                                .size(78.dp)
                                 .scale(playButtonScale)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
-                            IconButton(onClick = {
-                                val player = activePlayer ?: return@IconButton
-                                if (player.isPlaying) player.pause() else player.play()
-                            }) {
+                            Box(
+                                modifier = Modifier
+                                    .size(66.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.primary,
+                                                MaterialTheme.colorScheme.secondary
+                                            )
+                                        )
+                                    )
+                                    .clickable {
+                                        val player = activePlayer ?: return@clickable
+                                        if (player.isPlaying) player.pause() else player.play()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = Color(0xFF050508),
+                                    tint = Color(0xFF040508),
                                     modifier = Modifier.size(38.dp)
                                 )
                             }
@@ -1109,141 +1182,152 @@ fun VideoPlayerScreen(
                         }
                     }
 
-                    // Bottom bar
-                    Column(
+                    // Bottom Frosted Cockpit Panel
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.92f))
-                                )
-                            )
                             .navigationBarsPadding()
                             .displayCutoutPadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        color = Color(0xC4090B11),
+                        shape = RoundedCornerShape(22.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = formatDuration(positionMs),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Slider(
-                                value = if (durationMs > 0L) positionMs.toFloat() / durationMs else 0f,
-                                onValueChange = { fraction ->
-                                    positionMs = (fraction * durationMs).toLong()
-                                },
-                                onValueChangeFinished = {
-                                    activePlayer?.seekTo(positionMs)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 10.dp),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.secondary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.24f)
-                                )
-                            )
-                            Text(
-                                text = formatDuration(durationMs),
-                                color = Color.White.copy(alpha = 0.85f),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            ControlPillButton(
-                                icon = Icons.Default.LockOpen,
-                                label = "Lock",
-                                onClick = { isLocked = true }
-                            )
-                            ControlPillButton(
-                                icon = Icons.Default.Speed,
-                                label = "${currentSpeed}x",
-                                onClick = { showSpeedDialog = true }
-                            )
-                            ControlPillButton(
-                                icon = Icons.Default.AspectRatio,
-                                label = RESIZE_MODES[resizeIndex].second,
-                                onClick = {
-                                    resizeIndex = (resizeIndex + 1) % RESIZE_MODES.size
-                                    zoomScale = 1f
-                                    panOffset = Offset.Zero
-                                }
-                            )
-                            ControlPillButton(
-                                icon = if (prefs.repeatMode == RepeatModeOption.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                                label = prefs.repeatMode.label,
-                                onClick = {
-                                    prefs.cycleRepeatMode()
-                                    hudMessage = prefs.repeatMode.label
-                                }
-                            )
-                            ControlPillButton(
-                                icon = Icons.Default.Audiotrack,
-                                label = "Audio",
-                                onClick = { trackDialog = TrackDialogType.AUDIO }
-                            )
-                            ControlPillButton(
-                                icon = Icons.Default.ClosedCaption,
-                                label = "Subtitles",
-                                onClick = { trackDialog = TrackDialogType.SUBTITLE }
-                            )
-                            ControlPillButton(
-                                icon = Icons.Default.GraphicEq,
-                                label = if (prefs.audioBoostPercent > 100) "Boost ${prefs.audioBoostPercent}%" else "Boost",
-                                onClick = { showBoostDialog = true }
-                            )
-                            ControlPillButton(
-                                icon = Icons.Default.Repeat,
-                                label = when {
-                                    loopStartMs < 0L -> "A-B Loop"
-                                    loopEndMs < 0L -> "Set B"
-                                    else -> "A-B On"
-                                },
-                                onClick = {
-                                    val player = activePlayer ?: return@ControlPillButton
-                                    when {
-                                        loopStartMs < 0L -> {
-                                            loopStartMs = player.currentPosition
-                                            hudMessage = "Loop A Set"
-                                        }
-                                        loopEndMs < 0L -> {
-                                            if (player.currentPosition > loopStartMs + 500L) {
-                                                loopEndMs = player.currentPosition
-                                                hudMessage = "A-B Loop Active"
-                                            } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = formatDuration(positionMs),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Slider(
+                                    value = if (durationMs > 0L) positionMs.toFloat() / durationMs else 0f,
+                                    onValueChange = { fraction ->
+                                        positionMs = (fraction * durationMs).toLong()
+                                    },
+                                    onValueChangeFinished = {
+                                        activePlayer?.seekTo(positionMs)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 10.dp),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.secondary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                                    )
+                                )
+                                Text(
+                                    text = formatDuration(durationMs),
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ControlPillButton(
+                                    icon = Icons.Default.LockOpen,
+                                    label = "Lock",
+                                    onClick = { isLocked = true }
+                                )
+                                ControlPillButton(
+                                    icon = Icons.Default.Speed,
+                                    label = "${currentSpeed}x",
+                                    active = abs(currentSpeed - 1.0f) > 0.02f,
+                                    onClick = { showSpeedDialog = true }
+                                )
+                                ControlPillButton(
+                                    icon = Icons.Default.AspectRatio,
+                                    label = RESIZE_MODES[resizeIndex].second,
+                                    active = resizeIndex != 0,
+                                    onClick = {
+                                        resizeIndex = (resizeIndex + 1) % RESIZE_MODES.size
+                                        zoomScale = 1f
+                                        panOffset = Offset.Zero
+                                    }
+                                )
+                                ControlPillButton(
+                                    icon = if (prefs.repeatMode == RepeatModeOption.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                                    label = prefs.repeatMode.label,
+                                    active = prefs.repeatMode != RepeatModeOption.OFF,
+                                    onClick = {
+                                        prefs.cycleRepeatMode()
+                                        hudMessage = prefs.repeatMode.label
+                                    }
+                                )
+                                ControlPillButton(
+                                    icon = Icons.Default.Audiotrack,
+                                    label = "Audio",
+                                    onClick = { trackDialog = TrackDialogType.AUDIO }
+                                )
+                                ControlPillButton(
+                                    icon = Icons.Default.ClosedCaption,
+                                    label = "Subtitles",
+                                    active = externalSubUri != null,
+                                    onClick = { trackDialog = TrackDialogType.SUBTITLE }
+                                )
+                                ControlPillButton(
+                                    icon = Icons.Default.GraphicEq,
+                                    label = if (prefs.audioBoostPercent > 100) "Boost ${prefs.audioBoostPercent}%" else "Boost",
+                                    active = prefs.audioBoostPercent > 100,
+                                    onClick = { showBoostDialog = true }
+                                )
+                                ControlPillButton(
+                                    icon = Icons.Default.Repeat,
+                                    label = when {
+                                        loopStartMs < 0L -> "A-B Loop"
+                                        loopEndMs < 0L -> "Set B"
+                                        else -> "A-B On"
+                                    },
+                                    active = loopStartMs >= 0L,
+                                    onClick = {
+                                        val player = activePlayer ?: return@ControlPillButton
+                                        when {
+                                            loopStartMs < 0L -> {
+                                                loopStartMs = player.currentPosition
+                                                hudMessage = "Loop A Set"
+                                            }
+                                            loopEndMs < 0L -> {
+                                                if (player.currentPosition > loopStartMs + 500L) {
+                                                    loopEndMs = player.currentPosition
+                                                    hudMessage = "A-B Loop Active"
+                                                } else {
+                                                    loopStartMs = -1L
+                                                    hudMessage = "Loop Cleared"
+                                                }
+                                            }
+                                            else -> {
                                                 loopStartMs = -1L
-                                                hudMessage = "Loop Cleared"
+                                                loopEndMs = -1L
+                                                hudMessage = "Loop Off"
                                             }
                                         }
-                                        else -> {
-                                            loopStartMs = -1L
-                                            loopEndMs = -1L
-                                            hudMessage = "Loop Off"
-                                        }
                                     }
-                                }
-                            )
-                            ControlPillButton(
-                                icon = Icons.Default.Bedtime,
-                                label = if (sleepRemainingSec > 0) "${(sleepRemainingSec + 59) / 60}m" else "Sleep",
-                                onClick = { showSleepDialog = true }
-                            )
+                                )
+                                ControlPillButton(
+                                    icon = Icons.Default.Bedtime,
+                                    label = if (sleepRemainingSec > 0) "${(sleepRemainingSec + 59) / 60}m" else "Sleep",
+                                    active = sleepRemainingSec > 0,
+                                    onClick = { showSleepDialog = true }
+                                )
+                            }
                         }
                     }
                 }
@@ -1577,10 +1661,10 @@ private fun TransportCircleButton(
     onClick: () -> Unit
 ) {
     Surface(
-        color = Color(0x99111318),
+        color = Color(0xB3090B11),
         shape = CircleShape,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-        modifier = Modifier.size(48.dp)
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        modifier = Modifier.size(50.dp)
     ) {
         IconButton(onClick = onClick) {
             Icon(
@@ -1597,13 +1681,27 @@ private fun TransportCircleButton(
 private fun ControlPillButton(
     icon: ImageVector,
     label: String,
+    active: Boolean = false,
     onClick: () -> Unit
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val bgBrush = if (active) {
+        Brush.horizontalGradient(listOf(primary.copy(alpha = 0.26f), secondary.copy(alpha = 0.20f)))
+    } else {
+        Brush.horizontalGradient(listOf(Color(0xA6111318), Color(0xA6111318)))
+    }
+    val borderBrush = if (active) {
+        Brush.horizontalGradient(listOf(primary.copy(alpha = 0.8f), secondary.copy(alpha = 0.8f)))
+    } else {
+        Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f)))
+    }
+
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xA6111318))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+            .background(bgBrush)
+            .border(1.dp, borderBrush, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1612,14 +1710,14 @@ private fun ControlPillButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = Color.White,
+            tint = if (active) secondary else Color.White,
             modifier = Modifier.size(16.dp)
         )
         Text(
             text = label,
-            color = Color.White,
+            color = if (active) Color.White else Color.White.copy(alpha = 0.92f),
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
     }

@@ -1,8 +1,10 @@
 package com.mixplayer.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,7 +40,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,12 +61,25 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.VideoItem
 import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.data.formatFileSize
 import com.mixplayer.app.data.formatRemaining
+import com.mixplayer.app.ui.components.AmbientAuroraBackground
+import com.mixplayer.app.ui.components.DurationGlassChip
+import com.mixplayer.app.ui.components.LuxuryGlassCard
+import com.mixplayer.app.ui.components.NeonProgressBar
+import com.mixplayer.app.ui.components.ResolutionGlowBadge
 import com.mixplayer.app.ui.components.VideoThumbnail
+
+private enum class HomeFilter(val label: String) {
+    ALL("All"),
+    HD_4K("4K / HD"),
+    FAVOURITES("Favourites"),
+    SHORT_CLIPS("Short (<5m)")
+}
 
 @Composable
 fun HomeDashboardScreen(
@@ -81,11 +96,16 @@ fun HomeDashboardScreen(
     onOpenLibrary: () -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var activeFilter by remember { mutableStateOf(HomeFilter.ALL) }
     var showStreamDialog by remember { mutableStateOf(false) }
     var streamUrlInput by remember { mutableStateOf("") }
     var streamTitleInput by remember { mutableStateOf("") }
 
     val videoMap = remember(videos) { videos.associateBy { it.id } }
+
+    val hdCount = remember(videos) {
+        videos.count { maxOf(it.width, it.height) >= 1200 }
+    }
 
     val continueWatching = remember(videos, prefs.positionsMap, prefs.recentIds) {
         val ordered = prefs.recentIds.mapNotNull { videoMap[it] }
@@ -101,7 +121,16 @@ fun HomeDashboardScreen(
         videos.filter { prefs.favourites.contains(it.id) }
     }
 
-    val filteredVideos = remember(videos, searchQuery) {
+    val categoryFiltered = remember(videos, activeFilter, prefs.favourites) {
+        when (activeFilter) {
+            HomeFilter.ALL -> videos
+            HomeFilter.HD_4K -> videos.filter { maxOf(it.width, it.height) >= 1200 }
+            HomeFilter.FAVOURITES -> videos.filter { prefs.favourites.contains(it.id) }
+            HomeFilter.SHORT_CLIPS -> videos.filter { it.durationMs in 1L..300_000L }
+        }
+    }
+
+    val searchResults = remember(videos, searchQuery) {
         if (searchQuery.isBlank()) emptyList()
         else videos.filter {
             it.title.contains(searchQuery, ignoreCase = true) ||
@@ -109,342 +138,414 @@ fun HomeDashboardScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        // Luxury Header with Stream URL & Open File buttons
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "MIXPLAYER",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = if (hasAccess) "${videos.size} videos ready to watch" else "Cinema Experience",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeaderActionChip(
-                    icon = Icons.Default.FolderOpen,
-                    label = "File",
-                    onClick = onOpenFilePicker
-                )
-                HeaderActionChip(
-                    icon = Icons.Default.Link,
-                    label = "Stream",
-                    onClick = { showStreamDialog = true }
-                )
-            }
-        }
-
-        if (!hasAccess) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(28.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VideoLibrary,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(18.dp))
-                Text(
-                    text = "Grant media access to unlock your cinematic video library, or open a video file / stream URL above.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onRequestPermission,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                    ) {
-                        Text(
-                            text = "Allow Access",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onOpenAppSettings,
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Settings")
-                    }
-                }
-            }
-            if (showStreamDialog) {
-                StreamUrlDialog(
-                    url = streamUrlInput,
-                    title = streamTitleInput,
-                    onUrlChange = { streamUrlInput = it },
-                    onTitleChange = { streamTitleInput = it },
-                    onDismiss = { showStreamDialog = false },
-                    onPlay = {
-                        onStreamUrl(streamUrlInput, streamTitleInput)
-                        showStreamDialog = false
-                    }
-                )
-            }
-            return@Column
-        }
-
-        if (hasPartialAccess) {
-            Surface(
+    AmbientAuroraBackground {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Futuristic Header
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onRequestPermission),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "MIX",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.6.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "PLAYER",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Light,
+                                letterSpacing = 1.6.sp
+                            ),
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                                    )
+                                )
+                        )
+                    }
+                    Text(
+                        text = if (hasAccess) {
+                            "${videos.size} VIDEOS • $hdCount HD/4K READY"
+                        } else {
+                            "NEXT-GEN CINEMA ENGINE"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FuturisticHeaderAction(
+                        icon = Icons.Default.FolderOpen,
+                        label = "File",
+                        onClick = onOpenFilePicker
+                    )
+                    FuturisticHeaderAction(
+                        icon = Icons.Default.Link,
+                        label = "Stream",
+                        accent = true,
+                        onClick = { showStreamDialog = true }
+                    )
+                }
+            }
+
+            if (!hasAccess) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(28.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
+                                    )
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                Brush.linearGradient(
+                                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                                ),
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VideoLibrary,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
                     Text(
-                        text = "Limited media access active. Tap to allow more videos.",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.weight(1f)
+                        text = "Grant media access to unlock your cinematic video library, or open a local file / network stream above.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = "Manage",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = onRequestPermission,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Text("Allow Access", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenAppSettings,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Settings")
+                        }
+                    }
                 }
-            }
-        }
+            } else {
+                if (hasPartialAccess) {
+                    LuxuryGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        cornerRadius = 12.dp,
+                        glowAccent = true,
+                        onClick = onRequestPermission
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Limited media access active. Tap to allow more videos.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "Manage",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
 
-        // Search Bar
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text("Search videos or folders...") },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary
+                // Neon Glass Search Bar
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search movies, clips, folders...") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(imageVector = Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                        focusedContainerColor = Color(0xCC0D0F16),
+                        unfocusedContainerColor = Color(0xCC0D0F16)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                 )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotBlank()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Clear search")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-        )
 
-        Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-        if (isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-        } else if (searchQuery.isNotBlank()) {
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (filteredVideos.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No videos match \"$searchQuery\"",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
+                if (isLoading) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
-                } else {
-                    items(filteredVideos, key = { it.id }) { video ->
-                        CompactVideoCard(
-                            video = video,
-                            progressFraction = computeProgress(prefs, video),
-                            isFavourite = prefs.favourites.contains(video.id),
-                            onToggleFavourite = { prefs.toggleFavourite(video.id) },
-                            onClick = { onVideoClick(video, filteredVideos) }
-                        )
-                    }
-                }
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
-            ) {
-                // Real Continue Watching Carousel (only in-progress videos)
-                if (continueWatching.isNotEmpty()) {
-                    item {
-                        SectionHeader(title = "Continue Watching")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            items(continueWatching, key = { it.id }) { video ->
-                                val savedPos = prefs.getPlaybackPosition(video.id)
-                                val progress = if (video.durationMs > 0L) {
-                                    (savedPos.toFloat() / video.durationMs).coerceIn(0f, 1f)
-                                } else 0f
-                                ContinueWatchingCard(
-                                    video = video,
-                                    savedPosMs = savedPos,
-                                    progress = progress,
-                                    onClick = { onVideoClick(video, continueWatching) }
+                } else if (searchQuery.isNotBlank()) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (searchResults.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "No videos match \"$searchQuery\"",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
                                 )
                             }
-                        }
-                    }
-                } else if (videos.isNotEmpty()) {
-                    // Featured Quick-Pick hero card when nothing is half-watched yet
-                    item {
-                        val featured = videos.first()
-                        SectionHeader(title = "Featured")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        FeaturedHeroCard(
-                            video = featured,
-                            onClick = { onVideoClick(featured, videos) },
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
-                }
-
-                // Recently Played
-                if (recentlyPlayed.isNotEmpty()) {
-                    item {
-                        SectionHeader(title = "Recently Played")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(recentlyPlayed, key = { it.id }) { video ->
-                                PosterVideoCard(
-                                    video = video,
-                                    onClick = { onVideoClick(video, recentlyPlayed) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Favourites
-                if (favourites.isNotEmpty()) {
-                    item {
-                        SectionHeader(title = "Favourites")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(favourites, key = { it.id }) { video ->
-                                PosterVideoCard(
-                                    video = video,
-                                    onClick = { onVideoClick(video, favourites) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Latest Videos preview
-                item {
-                    SectionHeader(
-                        title = "Latest Videos",
-                        actionLabel = "See All",
-                        onAction = onOpenLibrary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    if (videos.isEmpty()) {
-                        Text(
-                            text = "No local videos found on this device.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            videos.take(8).forEach { video ->
+                        } else {
+                            items(searchResults, key = { it.id }) { video ->
                                 CompactVideoCard(
                                     video = video,
                                     progressFraction = computeProgress(prefs, video),
                                     isFavourite = prefs.favourites.contains(video.id),
                                     onToggleFavourite = { prefs.toggleFavourite(video.id) },
-                                    onClick = { onVideoClick(video, videos) }
+                                    onClick = { onVideoClick(video, searchResults) }
                                 )
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 124.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        // Filter Pills
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HomeFilter.entries.forEach { filter ->
+                                    val selected = filter == activeFilter
+                                    val primary = MaterialTheme.colorScheme.primary
+                                    val secondary = MaterialTheme.colorScheme.secondary
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(
+                                                if (selected) {
+                                                    Brush.horizontalGradient(
+                                                        listOf(primary.copy(alpha = 0.28f), secondary.copy(alpha = 0.22f))
+                                                    )
+                                                } else {
+                                                    Brush.horizontalGradient(
+                                                        listOf(Color(0xCC0D0F16), Color(0xCC0D0F16))
+                                                    )
+                                                }
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (selected) secondary.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.1f),
+                                                RoundedCornerShape(20.dp)
+                                            )
+                                            .clickable { activeFilter = filter }
+                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = filter.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Cinema Spotlight / Continue Watching (when All filter is active)
+                        if (activeFilter == HomeFilter.ALL) {
+                            if (continueWatching.isNotEmpty()) {
+                                item {
+                                    FuturisticSectionHeader(
+                                        eyebrow = "PICK UP WHERE YOU LEFT OFF",
+                                        title = "Continue Watching"
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        items(continueWatching, key = { it.id }) { video ->
+                                            val savedPos = prefs.getPlaybackPosition(video.id)
+                                            val progress = if (video.durationMs > 0L) {
+                                                (savedPos.toFloat() / video.durationMs).coerceIn(0f, 1f)
+                                            } else 0f
+                                            ContinueWatchingCard(
+                                                video = video,
+                                                savedPosMs = savedPos,
+                                                progress = progress,
+                                                onClick = { onVideoClick(video, continueWatching) }
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (videos.isNotEmpty()) {
+                                item {
+                                    val featured = videos.first()
+                                    CinemaSpotlightCard(
+                                        video = featured,
+                                        onClick = { onVideoClick(featured, videos) },
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                            }
+
+                            if (recentlyPlayed.isNotEmpty()) {
+                                item {
+                                    FuturisticSectionHeader(
+                                        eyebrow = "REPLAY",
+                                        title = "Recently Played"
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        items(recentlyPlayed, key = { it.id }) { video ->
+                                            PosterVideoCard(
+                                                video = video,
+                                                onClick = { onVideoClick(video, recentlyPlayed) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (favourites.isNotEmpty()) {
+                                item {
+                                    FuturisticSectionHeader(
+                                        eyebrow = "CURATED COLLECTION",
+                                        title = "Favourites"
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        items(favourites, key = { it.id }) { video ->
+                                            PosterVideoCard(
+                                                video = video,
+                                                onClick = { onVideoClick(video, favourites) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Filtered / Latest Videos Feed
+                        item {
+                            FuturisticSectionHeader(
+                                eyebrow = if (activeFilter == HomeFilter.ALL) "LIBRARY FEED" else "FILTERED RESULTS",
+                                title = if (activeFilter == HomeFilter.ALL) "Latest Videos" else activeFilter.label,
+                                actionLabel = "See All",
+                                onAction = onOpenLibrary
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (categoryFiltered.isEmpty()) {
+                                Text(
+                                    text = "No videos in ${activeFilter.label}.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    val listToShow = if (activeFilter == HomeFilter.ALL) categoryFiltered.take(8) else categoryFiltered
+                                    listToShow.forEach { video ->
+                                        CompactVideoCard(
+                                            video = video,
+                                            progressFraction = computeProgress(prefs, video),
+                                            isFavourite = prefs.favourites.contains(video.id),
+                                            onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                                            onClick = { onVideoClick(video, categoryFiltered) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
 
-    if (showStreamDialog) {
-        StreamUrlDialog(
-            url = streamUrlInput,
-            title = streamTitleInput,
-            onUrlChange = { streamUrlInput = it },
-            onTitleChange = { streamTitleInput = it },
-            onDismiss = { showStreamDialog = false },
-            onPlay = {
-                onStreamUrl(streamUrlInput, streamTitleInput)
-                showStreamDialog = false
-            }
-        )
+        if (showStreamDialog) {
+            StreamUrlDialog(
+                url = streamUrlInput,
+                title = streamTitleInput,
+                onUrlChange = { streamUrlInput = it },
+                onTitleChange = { streamTitleInput = it },
+                onDismiss = { showStreamDialog = false },
+                onPlay = {
+                    onStreamUrl(streamUrlInput, streamTitleInput)
+                    showStreamDialog = false
+                }
+            )
+        }
     }
 }
 
@@ -455,28 +556,37 @@ private fun computeProgress(prefs: PlayerPreferences, video: VideoItem): Float {
 }
 
 @Composable
-private fun HeaderActionChip(
+private fun FuturisticHeaderAction(
     icon: ImageVector,
     label: String,
+    accent: Boolean = false,
     onClick: () -> Unit
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val border = if (accent) {
+        Brush.linearGradient(listOf(primary.copy(alpha = 0.7f), secondary.copy(alpha = 0.7f)))
+    } else {
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f)))
+    }
+
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xCC0D0F16),
+        border = BorderStroke(1.dp, border),
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = if (accent) secondary else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(16.dp)
             )
             Text(
@@ -543,7 +653,8 @@ private fun StreamUrlDialog(
 }
 
 @Composable
-private fun SectionHeader(
+private fun FuturisticSectionHeader(
+    eyebrow: String,
     title: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
@@ -553,47 +664,56 @@ private fun SectionHeader(
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Bottom
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        Column {
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
         if (actionLabel != null && onAction != null) {
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.secondary,
-                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onAction)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
     }
 }
 
 @Composable
-private fun FeaturedHeroCard(
+private fun CinemaSpotlightCard(
     video: VideoItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surface
+    LuxuryGlassCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        glowAccent = true,
+        onClick = onClick
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(176.dp)
+                .height(210.dp)
         ) {
             VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
             Box(
@@ -601,41 +721,57 @@ private fun FeaturedHeroCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.88f))
+                            listOf(
+                                Color.Black.copy(alpha = 0.10f),
+                                Color.Black.copy(alpha = 0.45f),
+                                Color.Black.copy(alpha = 0.94f)
+                            )
                         )
                     )
             )
-            video.resolutionBadge?.let { badge ->
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black,
+                    text = "SPOTLIGHT",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 1.0.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = Color.White,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.secondary)
+                        .background(Color(0x9905060A))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 7.dp, vertical = 2.dp)
                 )
+                video.resolutionBadge?.let { badge ->
+                    ResolutionGlowBadge(text = badge)
+                }
             }
+
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = video.title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = "${formatDuration(video.durationMs)} • ${formatFileSize(video.sizeBytes)} • ${video.folderName}",
                         style = MaterialTheme.typography.labelSmall,
@@ -645,18 +781,29 @@ private fun FeaturedHeroCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play featured video",
+                        contentDescription = "Play",
                         tint = Color.Black,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "PLAY",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.Black
                     )
                 }
             }
@@ -671,84 +818,83 @@ private fun ContinueWatchingCard(
     progress: Float,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .width(240.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surface
+    LuxuryGlassCard(
+        modifier = Modifier.width(248.dp),
+        cornerRadius = 18.dp,
+        glowAccent = true,
+        onClick = onClick
     ) {
-        Column {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(136.dp)
+        ) {
+            VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(132.dp)
-            ) {
-                VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))
-                            )
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f))
                         )
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Resume",
-                        tint = Color.Black,
-                        modifier = Modifier.size(28.dp)
                     )
-                }
-                video.resolutionBadge?.let { badge ->
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.secondary)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .align(Alignment.BottomCenter),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.White.copy(alpha = 0.2f)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "Resume",
+                    tint = Color.Black,
+                    modifier = Modifier.size(28.dp)
                 )
             }
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = formatRemaining(video.durationMs, savedPosMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+            video.resolutionBadge?.let { badge ->
+                ResolutionGlowBadge(
+                    text = badge,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
                 )
             }
+            DurationGlassChip(
+                text = formatDuration(video.durationMs),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+            )
+            NeonProgressBar(
+                progress = progress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .align(Alignment.BottomCenter)
+            )
+        }
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = formatRemaining(video.durationMs, savedPosMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
@@ -758,42 +904,40 @@ private fun PosterVideoCard(
     video: VideoItem,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .width(156.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surface
+    LuxuryGlassCard(
+        modifier = Modifier.width(160.dp),
+        cornerRadius = 16.dp,
+        onClick = onClick
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp)
-            ) {
-                VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
-                Text(
-                    text = formatDuration(video.durationMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(94.dp)
+        ) {
+            VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
+            video.resolutionBadge?.let { badge ->
+                ResolutionGlowBadge(
+                    text = badge,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
+                        .align(Alignment.TopStart)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.78f))
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
                 )
             }
-            Text(
-                text = video.title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(10.dp)
+            DurationGlassChip(
+                text = formatDuration(video.durationMs),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
             )
         }
+        Text(
+            text = video.title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(10.dp)
+        )
     }
 }
 
@@ -806,13 +950,10 @@ fun CompactVideoCard(
     onMoreClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surface
+    LuxuryGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -820,44 +961,31 @@ fun CompactVideoCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 104.dp, height = 64.dp)
+                    .size(width = 108.dp, height = 66.dp)
                     .clip(RoundedCornerShape(12.dp))
             ) {
                 VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
                 video.resolutionBadge?.let { badge ->
-                    Text(
+                    ResolutionGlowBadge(
                         text = badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(4.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.secondary)
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }
-                Text(
+                DurationGlassChip(
                     text = formatDuration(video.durationMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.8f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
                 )
                 if (progressFraction > 0.01f) {
-                    LinearProgressIndicator(
-                        progress = { progressFraction },
+                    NeonProgressBar(
+                        progress = progressFraction,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(3.dp)
-                            .align(Alignment.BottomCenter),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.White.copy(alpha = 0.25f)
+                            .align(Alignment.BottomCenter)
                     )
                 }
             }
