@@ -105,12 +105,19 @@ class MixViewModel(application: Application) : AndroidViewModel(application) {
         playbackNonce++
     }
 
-    fun hasNext(repeatMode: RepeatModeOption): Boolean {
-        if (activeQueue.isEmpty()) return false
+    fun peekNext(repeatMode: RepeatModeOption): VideoItem? {
+        if (activeQueue.isEmpty()) return null
         val idx = activeQueue.indexOfFirst { it.id == activeVideoId }
-        if (idx < 0) return false
-        return idx + 1 < activeQueue.size || repeatMode == RepeatModeOption.ALL
+        if (idx < 0) return null
+        val nextIndex = when {
+            idx + 1 < activeQueue.size -> idx + 1
+            repeatMode == RepeatModeOption.ALL -> 0
+            else -> return null
+        }
+        return activeQueue[nextIndex]
     }
+
+    fun hasNext(repeatMode: RepeatModeOption): Boolean = peekNext(repeatMode) != null
 
     fun hasPrevious(repeatMode: RepeatModeOption): Boolean {
         if (activeQueue.isEmpty()) return false
@@ -120,15 +127,7 @@ class MixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playNext(repeatMode: RepeatModeOption = RepeatModeOption.OFF): Boolean {
-        if (activeQueue.isEmpty()) return false
-        val idx = activeQueue.indexOfFirst { it.id == activeVideoId }
-        if (idx < 0) return false
-        val nextIndex = when {
-            idx + 1 < activeQueue.size -> idx + 1
-            repeatMode == RepeatModeOption.ALL -> 0
-            else -> return false
-        }
-        val next = activeQueue[nextIndex]
+        val next = peekNext(repeatMode) ?: return false
         activeVideoId = next.id
         activeUri = next.uri
         activeTitle = next.title

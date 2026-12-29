@@ -1,6 +1,7 @@
 package com.mixplayer.app.data
 
 import android.net.Uri
+import kotlin.math.roundToInt
 
 data class VideoItem(
     val id: Long,
@@ -29,6 +30,13 @@ fun computeResolutionBadge(width: Int, height: Int): String? {
         maxDim > 0 -> "SD"
         else -> null
     }
+}
+
+fun computeWatchedPercent(positionMs: Long, durationMs: Long): Int {
+    if (durationMs <= 0L || positionMs <= 0L) return 0
+    return ((positionMs.toDouble() / durationMs.toDouble()) * 100.0)
+        .roundToInt()
+        .coerceIn(0, 100)
 }
 
 fun formatDuration(ms: Long): String {

@@ -85,6 +85,9 @@ class PlayerPreferences(context: Context) {
     var autoPlayNext by mutableStateOf(prefs.getBoolean(KEY_AUTO_PLAY_NEXT, true))
         private set
 
+    var showWatchPercentOverlay by mutableStateOf(prefs.getBoolean(KEY_SHOW_WATCH_PERCENT, true))
+        private set
+
     var autoPip by mutableStateOf(prefs.getBoolean(KEY_AUTO_PIP, true))
         private set
 
@@ -169,6 +172,11 @@ class PlayerPreferences(context: Context) {
     fun updateAutoPlayNext(enabled: Boolean) {
         autoPlayNext = enabled
         prefs.edit().putBoolean(KEY_AUTO_PLAY_NEXT, enabled).apply()
+    }
+
+    fun updateShowWatchPercentOverlay(enabled: Boolean) {
+        showWatchPercentOverlay = enabled
+        prefs.edit().putBoolean(KEY_SHOW_WATCH_PERCENT, enabled).apply()
     }
 
     fun updateAutoPip(enabled: Boolean) {
@@ -348,6 +356,7 @@ class PlayerPreferences(context: Context) {
         private const val KEY_ACCENT = "accent_preset"
         private const val KEY_AUTO_RESUME = "auto_resume"
         private const val KEY_AUTO_PLAY_NEXT = "auto_play_next"
+        private const val KEY_SHOW_WATCH_PERCENT = "show_watch_percent"
         private const val KEY_AUTO_PIP = "auto_pip"
         private const val KEY_BACKGROUND_PLAY = "background_play"
         private const val KEY_DEFAULT_SPEED = "default_speed"

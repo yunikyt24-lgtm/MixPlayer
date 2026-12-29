@@ -15,10 +15,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +47,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +60,7 @@ import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
@@ -74,10 +80,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -101,6 +104,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -112,6 +117,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -139,13 +145,18 @@ import com.mixplayer.app.R
 import com.mixplayer.app.audio.GainAudioProcessor
 import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.RepeatModeOption
+import com.mixplayer.app.data.VideoItem
 import com.mixplayer.app.data.VideoRepository
+import com.mixplayer.app.data.computeWatchedPercent
 import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.ui.components.NeonProgressBar
+import com.mixplayer.app.ui.components.SleekCinemaSeekBar
+import com.mixplayer.app.ui.components.VideoThumbnail
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 enum class PipControlCommand {
@@ -210,6 +221,7 @@ fun VideoPlayerScreen(
     isInPipMode: Boolean,
     hasNext: Boolean,
     hasPrevious: Boolean,
+    nextVideo: VideoItem? = null,
     pipCommands: SharedFlow<PipControlCommand>,
     onEnterPip: () -> Unit,
     onPlayingChanged: (Boolean) -> Unit,
@@ -229,6 +241,8 @@ fun VideoPlayerScreen(
 
     // Live-updated references for callbacks inside DisposableEffect
     val currentHasNext by rememberUpdatedState(hasNext)
+    val currentNextVideo by rememberUpdatedState(nextVideo)
+    val currentIsInPipMode by rememberUpdatedState(isInPipMode)
     val currentOnNext by rememberUpdatedState(onNext)
     val currentOnPlayingChanged by rememberUpdatedState(onPlayingChanged)
     val currentRepeatMode by rememberUpdatedState(prefs.repeatMode)
@@ -244,12 +258,14 @@ fun VideoPlayerScreen(
     var resizeIndex by remember { mutableIntStateOf(0) }
     var currentSpeed by remember { mutableFloatStateOf(prefs.defaultSpeed) }
     var sleepRemainingSec by remember { mutableIntStateOf(0) }
+    var isScrubbing by remember { mutableStateOf(false) }
 
     // Per-video playback state (keyed by videoUri & playbackNonce so it resets cleanly)
     var activePlayer by remember(videoUri, playbackNonce) { mutableStateOf<ExoPlayer?>(null) }
     var isPlaying by remember(videoUri, playbackNonce) { mutableStateOf(true) }
     var durationMs by remember(videoUri, playbackNonce) { mutableLongStateOf(0L) }
     var positionMs by remember(videoUri, playbackNonce) { mutableLongStateOf(0L) }
+    var bufferedMs by remember(videoUri, playbackNonce) { mutableLongStateOf(0L) }
     var currentTracks by remember(videoUri, playbackNonce) { mutableStateOf(Tracks.EMPTY) }
     var loopStartMs by remember(videoUri, playbackNonce) { mutableLongStateOf(-1L) }
     var loopEndMs by remember(videoUri, playbackNonce) { mutableLongStateOf(-1L) }
@@ -257,6 +273,13 @@ fun VideoPlayerScreen(
     var panOffset by remember(videoUri, playbackNonce) { mutableStateOf(Offset.Zero) }
     var externalSubUri by remember(videoUri, playbackNonce) { mutableStateOf<Uri?>(null) }
     var externalSubLabel by remember(videoUri, playbackNonce) { mutableStateOf("External Subtitle") }
+    var upNextActive by remember(videoUri, playbackNonce) { mutableStateOf(false) }
+    var upNextRemainingMs by remember(videoUri, playbackNonce) { mutableLongStateOf(0L) }
+    var upNextDismissed by remember(videoUri, playbackNonce) { mutableStateOf(false) }
+
+    val watchedPercent = remember(positionMs, durationMs) {
+        computeWatchedPercent(positionMs, durationMs)
+    }
 
     var isHoldBoosting by remember { mutableStateOf(false) }
     var trackDialog by remember { mutableStateOf(TrackDialogType.NONE) }
@@ -378,12 +401,20 @@ fun VideoPlayerScreen(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 durationMs = player.duration.coerceAtLeast(0L)
                 if (playbackState == Player.STATE_ENDED) {
+                    positionMs = durationMs
                     if (currentRepeatMode == RepeatModeOption.ONE) {
                         player.seekTo(0L)
                         player.play()
-                    } else if (currentAutoPlayNext && currentHasNext) {
-                        currentOnNext()
+                    } else if (currentAutoPlayNext && (currentNextVideo != null || currentHasNext)) {
+                        if (currentIsInPipMode || currentNextVideo == null) {
+                            currentOnNext()
+                        } else if (!upNextDismissed) {
+                            upNextRemainingMs = 5_000L
+                            upNextActive = true
+                        }
                     }
+                } else if (playbackState == Player.STATE_READY && player.isPlaying) {
+                    upNextActive = false
                 }
             }
 
@@ -501,13 +532,22 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Poll position, enforce A-B loop, periodically save progress
+    // Poll position, buffered progress, enforce A-B loop, periodically save progress
     LaunchedEffect(activePlayer, videoId) {
         val player = activePlayer ?: return@LaunchedEffect
         var tick = 0
         while (true) {
-            positionMs = player.currentPosition.coerceAtLeast(0L)
+            if (!isScrubbing) {
+                positionMs = player.currentPosition.coerceAtLeast(0L)
+            }
             durationMs = player.duration.coerceAtLeast(durationMs)
+            bufferedMs = player.bufferedPosition.coerceAtLeast(0L)
+            if (upNextActive && (player.isPlaying || (durationMs > 0L && positionMs < durationMs - 2_000L))) {
+                upNextActive = false
+            }
+            if (upNextDismissed && durationMs > 0L && positionMs < durationMs - 3_000L && player.isPlaying) {
+                upNextDismissed = false
+            }
             if (loopStartMs >= 0L && loopEndMs > loopStartMs && positionMs >= loopEndMs) {
                 player.seekTo(loopStartMs)
                 positionMs = loopStartMs
@@ -520,11 +560,25 @@ fun VideoPlayerScreen(
         }
     }
 
+    // Smooth 5-second Up Next countdown when video finishes
+    LaunchedEffect(upNextActive, videoUri, playbackNonce) {
+        if (!upNextActive) return@LaunchedEffect
+        upNextRemainingMs = 5_000L
+        while (upNextRemainingMs > 0L && upNextActive) {
+            delay(50L)
+            upNextRemainingMs = (upNextRemainingMs - 50L).coerceAtLeast(0L)
+        }
+        if (upNextActive && currentAutoPlayNext && (currentNextVideo != null || currentHasNext)) {
+            upNextActive = false
+            currentOnNext()
+        }
+    }
+
     LaunchedEffect(
         controlsVisible, isPlaying, isLocked, trackDialog, showBoostDialog,
-        showSleepDialog, showSpeedDialog, isInPipMode
+        showSleepDialog, showSpeedDialog, isInPipMode, isScrubbing
     ) {
-        if (controlsVisible && isPlaying && !isLocked && trackDialog == TrackDialogType.NONE &&
+        if (controlsVisible && isPlaying && !isLocked && !isScrubbing && trackDialog == TrackDialogType.NONE &&
             !showBoostDialog && !showSleepDialog && !showSpeedDialog && !isInPipMode
         ) {
             delay(3500L)
@@ -661,7 +715,8 @@ fun VideoPlayerScreen(
                 if (isInPipMode) return@pointerInput
                 val touchSlop = viewConfig.touchSlop
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (down.isConsumed) return@awaitEachGesture
                     var mode = GestureMode.NONE
                     var totalDrag = Offset.Zero
                     var localSeekMs = activePlayer?.currentPosition ?: 0L
@@ -695,6 +750,7 @@ fun VideoPlayerScreen(
                             event.changes.forEach { it.consume() }
                         } else if (pressedCount == 1) {
                             val change = event.changes.first()
+                            if (change.isConsumed) continue
                             val delta = change.position - change.previousPosition
                             if (delta == Offset.Zero) continue
 
@@ -996,45 +1052,59 @@ fun VideoPlayerScreen(
             }
 
             AnimatedVisibility(
+                visible = !controlsVisible && !upNextActive && prefs.showWatchPercentOverlay && durationMs > 0L,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(top = 12.dp, end = 14.dp)
+            ) {
+                WatchPercentMiniPill(percent = watchedPercent)
+            }
+
+            AnimatedVisibility(
                 visible = controlsVisible && !isLocked,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Futuristic Floating Top Glass Capsule
+                    // Sleek Floating Top Glass Capsule
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopCenter)
                             .statusBarsPadding()
                             .displayCutoutPadding()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                        shape = RoundedCornerShape(20.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(16.dp),
                         border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
+                            0.8.dp,
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
                         )
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = onBack) {
+                            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Back",
-                                    tint = Color.White
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = title,
                                     color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1073,25 +1143,30 @@ fun VideoPlayerScreen(
                                     Text("1x", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.ExtraBold)
                                 }
                             }
-                            IconButton(onClick = {
-                                val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                                activity?.requestedOrientation = if (isLandscape) {
-                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                } else {
-                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                }
-                            }) {
+                            IconButton(
+                                onClick = {
+                                    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                                    activity?.requestedOrientation = if (isLandscape) {
+                                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    } else {
+                                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                    }
+                                },
+                                modifier = Modifier.size(40.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.ScreenRotation,
                                     contentDescription = "Rotate screen",
-                                    tint = Color.White
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
-                            IconButton(onClick = onEnterPip) {
+                            IconButton(onClick = onEnterPip, modifier = Modifier.size(40.dp)) {
                                 Icon(
                                     imageVector = Icons.Default.PictureInPictureAlt,
                                     contentDescription = "Picture in Picture",
-                                    tint = Color.White
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
@@ -1185,26 +1260,68 @@ fun VideoPlayerScreen(
                         }
                     }
 
-                    // Bottom Frosted Cockpit Panel
+                    // Bottom Sleek Frosted Cockpit Panel
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .displayCutoutPadding()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                        shape = RoundedCornerShape(22.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+                        shape = RoundedCornerShape(18.dp),
                         border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                            0.8.dp,
+                            Brush.horizontalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f)
+                                )
+                            )
                         )
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
+                            AnimatedVisibility(
+                                visible = isScrubbing && durationMs > 0L,
+                                enter = fadeIn(),
+                                exit = fadeOut()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 2.dp),
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
+                                        shape = RoundedCornerShape(50),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            0.8.dp,
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "${formatDuration(positionMs)} / ${formatDuration(durationMs)} • $watchedPercent%",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            val progressFraction = if (durationMs > 0L) {
+                                (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                            } else 0f
+                            val bufferedFraction = if (durationMs > 0L) {
+                                (bufferedMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                            } else 0f
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1212,40 +1329,70 @@ fun VideoPlayerScreen(
                                 Text(
                                     text = formatDuration(positionMs),
                                     color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold
                                 )
-                                Slider(
-                                    value = if (durationMs > 0L) positionMs.toFloat() / durationMs else 0f,
-                                    onValueChange = { fraction ->
+                                SleekCinemaSeekBar(
+                                    progress = progressFraction,
+                                    bufferedProgress = bufferedFraction,
+                                    onProgressChange = { fraction ->
                                         positionMs = (fraction * durationMs).toLong()
                                     },
-                                    onValueChangeFinished = {
+                                    onSeekFinished = {
                                         activePlayer?.seekTo(positionMs)
+                                    },
+                                    onDragStateChange = { dragging ->
+                                        isScrubbing = dragging
                                     },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .padding(horizontal = 10.dp),
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = MaterialTheme.colorScheme.secondary,
-                                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                                    )
+                                        .padding(horizontal = 8.dp)
                                 )
                                 Text(
                                     text = formatDuration(durationMs),
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                                 )
+                                if (durationMs > 0L) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                0.75.dp,
+                                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.50f),
+                                                RoundedCornerShape(50)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "$watchedPercent%",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
                             }
 
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 ControlPillButton(
@@ -1336,6 +1483,38 @@ fun VideoPlayerScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Compact Up Next Thumbnail Countdown Card
+            val upNextBottomPadding by animateDpAsState(
+                targetValue = if (controlsVisible && !isLocked) 114.dp else 18.dp,
+                label = "upNextBottomPadding"
+            )
+            AnimatedVisibility(
+                visible = upNextActive && nextVideo != null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = upNextBottomPadding)
+            ) {
+                nextVideo?.let { upcoming ->
+                    UpNextCountdownCard(
+                        nextVideo = upcoming,
+                        remainingMs = upNextRemainingMs,
+                        totalMs = 5_000L,
+                        onPlayNow = {
+                            upNextActive = false
+                            onNext()
+                        },
+                        onCancel = {
+                            upNextDismissed = true
+                            upNextActive = false
+                        }
+                    )
                 }
             }
         }
@@ -1540,18 +1719,14 @@ fun VideoPlayerScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        Slider(
-                            value = prefs.audioBoostPercent.toFloat(),
-                            onValueChange = { value ->
-                                val pct = value.roundToInt()
+                        SleekCinemaSeekBar(
+                            progress = ((prefs.audioBoostPercent - 100) / 100f).coerceIn(0f, 1f),
+                            onProgressChange = { frac ->
+                                val pct = (100f + frac * 100f).roundToInt().coerceIn(100, 200)
                                 gainProcessor.boostPercent = pct
                                 prefs.updateAudioBoost(pct)
                             },
-                            valueRange = 100f..200f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.secondary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary
-                            )
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1695,7 +1870,7 @@ private fun ControlPillButton(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
-    val surfaceTint = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+    val surfaceTint = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
     val bgBrush = if (active) {
         Brush.horizontalGradient(listOf(primary.copy(alpha = 0.26f), secondary.copy(alpha = 0.20f)))
     } else {
@@ -1709,11 +1884,11 @@ private fun ControlPillButton(
 
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bgBrush)
-            .border(1.dp, borderBrush, RoundedCornerShape(20.dp))
+            .border(0.8.dp, borderBrush, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -1721,14 +1896,213 @@ private fun ControlPillButton(
             imageVector = icon,
             contentDescription = label,
             tint = if (active) secondary else Color.White,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(14.dp)
         )
         Text(
             text = label,
-            color = if (active) Color.White else Color.White.copy(alpha = 0.92f),
-            style = MaterialTheme.typography.labelMedium,
+            color = if (active) Color.White else Color.White.copy(alpha = 0.90f),
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun WatchPercentMiniPill(percent: Int) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val clampedFraction = (percent / 100f).coerceIn(0f, 1f)
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
+        shape = RoundedCornerShape(50),
+        border = androidx.compose.foundation.BorderStroke(
+            0.75.dp,
+            Brush.horizontalGradient(listOf(primary.copy(alpha = 0.45f), secondary.copy(alpha = 0.35f)))
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Canvas(modifier = Modifier.size(12.dp)) {
+                val strokePx = 2.dp.toPx()
+                drawArc(
+                    color = Color.White.copy(alpha = 0.22f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = strokePx)
+                )
+                if (clampedFraction > 0f) {
+                    drawArc(
+                        color = secondary,
+                        startAngle = -90f,
+                        sweepAngle = 360f * clampedFraction,
+                        useCenter = false,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                }
+            }
+            Text(
+                text = "$percent%",
+                color = Color.White.copy(alpha = 0.94f),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpNextCountdownCard(
+    nextVideo: VideoItem,
+    remainingMs: Long,
+    totalMs: Long,
+    onPlayNow: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val secondsLeft = ceil(remainingMs / 1000.0).toInt().coerceIn(1, 5)
+    val countdownProgress = (remainingMs.toFloat() / totalMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            Brush.linearGradient(listOf(primary.copy(alpha = 0.75f), secondary.copy(alpha = 0.75f)))
+        ),
+        modifier = Modifier
+            .widthIn(min = 248.dp, max = 304.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onPlayNow)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 92.dp, height = 54.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    VideoThumbnail(uri = nextVideo.uri, modifier = Modifier.fillMaxSize())
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f))
+                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Canvas(modifier = Modifier.size(30.dp)) {
+                            val strokePx = 2.5.dp.toPx()
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.25f),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = strokePx)
+                            )
+                            drawArc(
+                                color = secondary,
+                                startAngle = -90f,
+                                sweepAngle = 360f * countdownProgress,
+                                useCenter = false,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            )
+                        }
+                        Text(
+                            text = "$secondsLeft",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "UP NEXT IN ${secondsLeft}s",
+                        color = secondary,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = nextVideo.title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Brush.horizontalGradient(listOf(primary, secondary)))
+                                .clickable(onClick = onPlayNow)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "Play now",
+                                tint = Color(0xFF040508),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Play",
+                                color = Color(0xFF040508),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable(onClick = onCancel)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cancel auto-play",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "Cancel",
+                                color = Color.White.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+            NeonProgressBar(
+                progress = countdownProgress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            )
+        }
     }
 }

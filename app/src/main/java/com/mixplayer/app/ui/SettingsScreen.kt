@@ -36,8 +36,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -65,6 +63,7 @@ import com.mixplayer.app.data.VideoItem
 import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.ui.components.AmbientAuroraBackground
 import com.mixplayer.app.ui.components.LuxuryGlassCard
+import com.mixplayer.app.ui.components.SleekCinemaSeekBar
 import com.mixplayer.app.ui.components.ThumbnailCache
 import com.mixplayer.app.ui.components.VideoThumbnail
 import com.mixplayer.app.ui.theme.AccentPreset
@@ -267,9 +266,15 @@ fun SettingsScreen(
                     )
                     SettingsSwitchRow(
                         title = "Auto-Play Next Video",
-                        subtitle = "Automatically play next video in queue when finished",
+                        subtitle = "Show Up Next countdown and play next video automatically",
                         checked = prefs.autoPlayNext,
                         onCheckedChange = { prefs.updateAutoPlayNext(it) }
+                    )
+                    SettingsSwitchRow(
+                        title = "Live Watch % Indicator",
+                        subtitle = "Show watched percentage badge while video plays",
+                        checked = prefs.showWatchPercentOverlay,
+                        onCheckedChange = { prefs.updateShowWatchPercentOverlay(it) }
                     )
                     SettingsSwitchRow(
                         title = "Auto Picture-in-Picture",
@@ -381,14 +386,14 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Slider(
-                        value = prefs.subtitleScale,
-                        onValueChange = { prefs.updateSubtitleScale(it) },
-                        valueRange = 0.7f..1.6f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.secondary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary
-                        )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SleekCinemaSeekBar(
+                        progress = ((prefs.subtitleScale - 0.7f) / 0.9f).coerceIn(0f, 1f),
+                        onProgressChange = { frac ->
+                            val scaled = (0.7f + frac * 0.9f).coerceIn(0.7f, 1.6f)
+                            prefs.updateSubtitleScale(scaled)
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }

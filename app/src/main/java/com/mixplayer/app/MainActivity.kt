@@ -316,6 +316,7 @@ class MainActivity : ComponentActivity() {
                         isInPipMode = inPipModeState.value,
                         hasNext = mixViewModel.hasNext(prefs.repeatMode),
                         hasPrevious = mixViewModel.hasPrevious(prefs.repeatMode),
+                        nextVideo = mixViewModel.peekNext(prefs.repeatMode),
                         pipCommands = pipCommands,
                         onEnterPip = { enterPipMode() },
                         onPlayingChanged = { playing ->

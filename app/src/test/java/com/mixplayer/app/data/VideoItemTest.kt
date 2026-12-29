@@ -39,4 +39,15 @@ class VideoItemTest {
         assertEquals("SD", computeResolutionBadge(320, 240))
         assertNull(computeResolutionBadge(0, 0))
     }
+
+    @Test
+    fun computeWatchedPercent_handlesBoundariesAndRounding() {
+        assertEquals(0, computeWatchedPercent(0L, 60_000L))
+        assertEquals(0, computeWatchedPercent(10_000L, 0L))
+        assertEquals(0, computeWatchedPercent(-500L, 60_000L))
+        assertEquals(50, computeWatchedPercent(30_000L, 60_000L))
+        assertEquals(75, computeWatchedPercent(15_000L, 20_000L))
+        assertEquals(33, computeWatchedPercent(10_000L, 30_000L))
+        assertEquals(100, computeWatchedPercent(90_000L, 60_000L))
+    }
 }
