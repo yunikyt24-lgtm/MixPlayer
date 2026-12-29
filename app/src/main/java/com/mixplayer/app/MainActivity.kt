@@ -161,6 +161,10 @@ class MainActivity : ComponentActivity() {
                     if (hasPermission) loadAllVideos()
                 }
 
+                val publicVideos = remember(videos, prefs.vaultVideoIds) {
+                    videos.filter { !prefs.vaultVideoIds.contains(it.id) }
+                }
+
                 if (activeUri != null) {
                     BackHandler {
                         activeUri = null
@@ -190,7 +194,7 @@ class MainActivity : ComponentActivity() {
                         ) { tab ->
                             when (tab) {
                                 AppTab.HOME -> HomeDashboardScreen(
-                                    videos = videos,
+                                    videos = publicVideos,
                                     isLoading = isLoading,
                                     hasPermission = hasPermission,
                                     prefs = prefs,
@@ -204,7 +208,7 @@ class MainActivity : ComponentActivity() {
                                 )
 
                                 AppTab.LIBRARY -> VideoLibraryScreen(
-                                    videos = videos,
+                                    videos = publicVideos,
                                     isLoading = isLoading,
                                     foldersMode = false,
                                     prefs = prefs,
@@ -217,7 +221,7 @@ class MainActivity : ComponentActivity() {
                                 )
 
                                 AppTab.FOLDERS -> VideoLibraryScreen(
-                                    videos = videos,
+                                    videos = publicVideos,
                                     isLoading = isLoading,
                                     foldersMode = true,
                                     prefs = prefs,
@@ -229,7 +233,15 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
 
-                                AppTab.SETTINGS -> SettingsScreen(prefs = prefs)
+                                AppTab.SETTINGS -> SettingsScreen(
+                                    prefs = prefs,
+                                    allVideos = videos,
+                                    onPlayVideo = { video ->
+                                        activeVideoId = video.id
+                                        activeUri = video.uri
+                                        activeTitle = video.title
+                                    }
+                                )
                             }
                         }
 

@@ -3,6 +3,7 @@ package com.mixplayer.app.ui
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -41,16 +42,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -182,6 +186,12 @@ fun VideoPlayerScreen(
     var speedIndex by remember { mutableIntStateOf(initialSpeedIdx) }
     var trackDialog by remember { mutableStateOf(TrackDialogType.NONE) }
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
+    var showBoostDialog by remember { mutableStateOf(false) }
+    var showSleepDialog by remember { mutableStateOf(false) }
+    var sleepRemainingSec by remember { mutableIntStateOf(0) }
+    var loopStartMs by remember { mutableLongStateOf(-1L) }
+    var loopEndMs by remember { mutableLongStateOf(-1L) }
+    var loudnessEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
 
     val playButtonScale by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 1.08f,
@@ -212,6 +222,28 @@ fun VideoPlayerScreen(
         brightnessLevel = if (current in 0f..1f) current else 0.5f
     }
 
+    // Apply LoudnessEnhancer audio boost (100% = 0 mB, 200% = +1200 mB)
+    LaunchedEffect(prefs.audioBoostPercent, loudnessEnhancer) {
+        val enhancer = loudnessEnhancer ?: return@LaunchedEffect
+        val gainMb = ((prefs.audioBoostPercent - 100) * 12).coerceIn(0, 1200)
+        runCatching {
+            enhancer.setTargetGain(gainMb)
+            enhancer.enabled = gainMb > 0
+        }
+    }
+
+    // Sleep timer countdown -> auto pause
+    LaunchedEffect(sleepRemainingSec > 0) {
+        while (sleepRemainingSec > 0) {
+            delay(1_000L)
+            sleepRemainingSec--
+            if (sleepRemainingSec == 0) {
+                exoPlayer.pause()
+                doubleTapHint = "Sleep Timer"
+            }
+        }
+    }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -226,9 +258,24 @@ fun VideoPlayerScreen(
             override fun onTracksChanged(tracks: Tracks) {
                 currentTracks = tracks
             }
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                if (audioSessionId > 0) {
+                    runCatching {
+                        loudnessEnhancer?.release()
+                        loudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
+                            val gainMb = ((prefs.audioBoostPercent - 100) * 12).coerceIn(0, 1200)
+                            setTargetGain(gainMb)
+                            enabled = gainMb > 0
+                        }
+                    }
+                }
+            }
         }
         exoPlayer.addListener(listener)
         onDispose {
+            runCatching { loudnessEnhancer?.release() }
+            loudnessEnhancer = null
             prefs.savePlaybackPosition(videoId, exoPlayer.currentPosition, exoPlayer.duration)
             onPlayingChanged(false)
             exoPlayer.removeListener(listener)
@@ -236,12 +283,16 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Poll position and periodically save continue-watching progress
+    // Poll position, enforce A-B loop, and periodically save continue-watching progress
     LaunchedEffect(exoPlayer) {
         var tick = 0
         while (true) {
             positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             durationMs = exoPlayer.duration.coerceAtLeast(durationMs)
+            if (loopStartMs >= 0L && loopEndMs > loopStartMs && positionMs >= loopEndMs) {
+                exoPlayer.seekTo(loopStartMs)
+                positionMs = loopStartMs
+            }
             tick++
             if (tick % 8 == 0 && videoId > 0L && durationMs > 0L) {
                 prefs.savePlaybackPosition(videoId, positionMs, durationMs)
@@ -250,8 +301,10 @@ fun VideoPlayerScreen(
         }
     }
 
-    LaunchedEffect(controlsVisible, isPlaying, isLocked, trackDialog, isInPipMode) {
-        if (controlsVisible && isPlaying && !isLocked && trackDialog == TrackDialogType.NONE && !isInPipMode) {
+    LaunchedEffect(controlsVisible, isPlaying, isLocked, trackDialog, showBoostDialog, showSleepDialog, isInPipMode) {
+        if (controlsVisible && isPlaying && !isLocked && trackDialog == TrackDialogType.NONE &&
+            !showBoostDialog && !showSleepDialog && !isInPipMode
+        ) {
             delay(3500L)
             controlsVisible = false
         }
@@ -762,6 +815,46 @@ fun VideoPlayerScreen(
                                 label = "Subtitles",
                                 onClick = { trackDialog = TrackDialogType.SUBTITLE }
                             )
+                            ControlPillButton(
+                                icon = Icons.Default.GraphicEq,
+                                label = if (prefs.audioBoostPercent > 100) "Boost ${prefs.audioBoostPercent}%" else "Boost",
+                                onClick = { showBoostDialog = true }
+                            )
+                            ControlPillButton(
+                                icon = Icons.Default.Repeat,
+                                label = when {
+                                    loopStartMs < 0L -> "A-B Loop"
+                                    loopEndMs < 0L -> "Set B"
+                                    else -> "Loop On"
+                                },
+                                onClick = {
+                                    when {
+                                        loopStartMs < 0L -> {
+                                            loopStartMs = exoPlayer.currentPosition
+                                            doubleTapHint = "Loop A Set"
+                                        }
+                                        loopEndMs < 0L -> {
+                                            if (exoPlayer.currentPosition > loopStartMs + 500L) {
+                                                loopEndMs = exoPlayer.currentPosition
+                                                doubleTapHint = "A-B Loop On"
+                                            } else {
+                                                loopStartMs = -1L
+                                                doubleTapHint = "Loop Cleared"
+                                            }
+                                        }
+                                        else -> {
+                                            loopStartMs = -1L
+                                            loopEndMs = -1L
+                                            doubleTapHint = "Loop Off"
+                                        }
+                                    }
+                                }
+                            )
+                            ControlPillButton(
+                                icon = Icons.Default.Bedtime,
+                                label = if (sleepRemainingSec > 0) "${(sleepRemainingSec + 59) / 60}m" else "Sleep",
+                                onClick = { showSleepDialog = true }
+                            )
                         }
                     }
                 }
@@ -855,6 +948,107 @@ fun VideoPlayerScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = { trackDialog = TrackDialogType.NONE }) {
+                        Text("Close")
+                    }
+                }
+            )
+        }
+
+        // Audio Boost dialog (100% - 200%)
+        if (showBoostDialog) {
+            AlertDialog(
+                onDismissRequest = { showBoostDialog = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Audio Boost", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Volume Boost", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = "${prefs.audioBoostPercent}%",
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Slider(
+                            value = prefs.audioBoostPercent.toFloat(),
+                            onValueChange = { prefs.updateAudioBoost(it.roundToInt()) },
+                            valueRange = 100f..200f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.secondary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                        Text(
+                            text = "Use carefully on headphones at high boost.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { prefs.updateAudioBoost(100) }) {
+                        Text("Reset")
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBoostDialog = false }) {
+                        Text("Done")
+                    }
+                }
+            )
+        }
+
+        // Sleep Timer dialog
+        if (showSleepDialog) {
+            val presets = listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "60 min")
+            AlertDialog(
+                onDismissRequest = { showSleepDialog = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Sleep Timer", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        presets.forEach { (minutes, label) ->
+                            val selected = if (minutes == 0) sleepRemainingSec == 0 else (sleepRemainingSec + 59) / 60 == minutes
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                        else Color.Transparent
+                                    )
+                                    .clickable {
+                                        sleepRemainingSec = minutes * 60
+                                        showSleepDialog = false
+                                        doubleTapHint = if (minutes == 0) "Timer Off" else "Sleep ${minutes}m"
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showSleepDialog = false }) {
                         Text("Close")
                     }
                 }

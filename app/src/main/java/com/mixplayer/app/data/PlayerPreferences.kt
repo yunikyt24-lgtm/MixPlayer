@@ -162,6 +162,49 @@ class PlayerPreferences(context: Context) {
         prefs.edit().remove(KEY_RECENT).remove(KEY_POSITIONS).apply()
     }
 
+    var audioBoostPercent by mutableIntStateOf(prefs.getInt(KEY_AUDIO_BOOST, 100))
+        private set
+
+    var vaultPin by mutableStateOf(prefs.getString(KEY_VAULT_PIN, "") ?: "")
+        private set
+
+    var vaultVideoIds by mutableStateOf(
+        prefs.getStringSet(KEY_VAULT_IDS, emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+    )
+        private set
+
+    var isVaultUnlocked by mutableStateOf(false)
+        private set
+
+    fun updateAudioBoost(percent: Int) {
+        val clamped = percent.coerceIn(100, 200)
+        audioBoostPercent = clamped
+        prefs.edit().putInt(KEY_AUDIO_BOOST, clamped).apply()
+    }
+
+    fun setVaultPin(pin: String) {
+        vaultPin = pin
+        prefs.edit().putString(KEY_VAULT_PIN, pin).apply()
+        isVaultUnlocked = pin.isNotEmpty()
+    }
+
+    fun unlockVault(pin: String): Boolean {
+        return if (vaultPin.isNotEmpty() && vaultPin == pin) {
+            isVaultUnlocked = true
+            true
+        } else false
+    }
+
+    fun lockVault() {
+        isVaultUnlocked = false
+    }
+
+    fun toggleVaultVideo(videoId: Long) {
+        val updated = if (vaultVideoIds.contains(videoId)) vaultVideoIds - videoId else vaultVideoIds + videoId
+        vaultVideoIds = updated
+        prefs.edit().putStringSet(KEY_VAULT_IDS, updated.map { it.toString() }.toSet()).apply()
+    }
+
     companion object {
         private const val KEY_ACCENT = "accent_preset"
         private const val KEY_AUTO_RESUME = "auto_resume"
@@ -176,6 +219,9 @@ class PlayerPreferences(context: Context) {
         private const val KEY_FAVOURITES = "favourites"
         private const val KEY_RECENT = "recent_ids"
         private const val KEY_POSITIONS = "positions"
+        private const val KEY_AUDIO_BOOST = "audio_boost_percent"
+        private const val KEY_VAULT_PIN = "vault_pin"
+        private const val KEY_VAULT_IDS = "vault_video_ids"
     }
 }
 
