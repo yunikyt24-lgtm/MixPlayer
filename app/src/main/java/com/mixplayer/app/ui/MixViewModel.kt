@@ -49,6 +49,9 @@ class MixViewModel(application: Application) : AndroidViewModel(application) {
     var isPlayingVaultVideo by mutableStateOf(false)
         private set
 
+    var playbackNonce by mutableLongStateOf(0L)
+        private set
+
     fun updatePermissionState(full: Boolean, partial: Boolean) {
         val hadAccess = hasAnyMediaAccess
         hasFullPermission = full
@@ -73,6 +76,7 @@ class MixViewModel(application: Application) : AndroidViewModel(application) {
         activeUri = video.uri
         activeTitle = video.title
         isPlayingVaultVideo = isVault
+        playbackNonce++
     }
 
     fun openExternalUri(uri: Uri) {
@@ -81,6 +85,7 @@ class MixViewModel(application: Application) : AndroidViewModel(application) {
         activeUri = uri
         isPlayingVaultVideo = false
         activeTitle = uri.lastPathSegment ?: "Video"
+        playbackNonce++
         viewModelScope.launch {
             activeTitle = VideoRepository.resolveDisplayName(getApplication(), uri)
         }
@@ -97,6 +102,7 @@ class MixViewModel(application: Application) : AndroidViewModel(application) {
         activeTitle = customTitle.trim().ifEmpty {
             uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: uri.host ?: "Network Stream"
         }
+        playbackNonce++
     }
 
     fun hasNext(repeatMode: RepeatModeOption): Boolean {
@@ -126,6 +132,7 @@ class MixViewModel(application: Application) : AndroidViewModel(application) {
         activeVideoId = next.id
         activeUri = next.uri
         activeTitle = next.title
+        playbackNonce++
         return true
     }
 
@@ -142,6 +149,7 @@ class MixViewModel(application: Application) : AndroidViewModel(application) {
         activeVideoId = prev.id
         activeUri = prev.uri
         activeTitle = prev.title
+        playbackNonce++
         return true
     }
 

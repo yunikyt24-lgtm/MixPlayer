@@ -304,6 +304,7 @@ class MainActivity : ComponentActivity() {
                     VideoPlayerScreen(
                         videoId = mixViewModel.activeVideoId,
                         videoUri = activeUri,
+                        playbackNonce = mixViewModel.playbackNonce,
                         title = mixViewModel.activeTitle,
                         isVaultVideo = mixViewModel.isPlayingVaultVideo,
                         prefs = prefs,
