@@ -182,7 +182,7 @@ class PlayerPreferences(context: Context) {
         prefs.edit().putInt(KEY_AUDIO_BOOST, clamped).apply()
     }
 
-    fun setVaultPin(pin: String) {
+    fun saveVaultPin(pin: String) {
         vaultPin = pin
         prefs.edit().putString(KEY_VAULT_PIN, pin).apply()
         isVaultUnlocked = pin.isNotEmpty()

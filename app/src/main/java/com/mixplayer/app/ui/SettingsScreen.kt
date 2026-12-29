@@ -405,7 +405,7 @@ fun SettingsScreen(
                     if (pinInput.length != 4) {
                         pinError = "Please enter exactly 4 digits."
                     } else if (settingNewPin) {
-                        prefs.setVaultPin(pinInput)
+                        prefs.saveVaultPin(pinInput)
                         showPinDialog = false
                         statusMessage = "Private Vault PIN created & unlocked."
                     } else if (prefs.unlockVault(pinInput)) {
