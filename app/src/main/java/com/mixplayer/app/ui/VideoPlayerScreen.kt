@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.media.AudioManager
-import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.provider.Settings
 import android.view.LayoutInflater
@@ -129,11 +128,15 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.mixplayer.app.R
+import com.mixplayer.app.audio.GainAudioProcessor
 import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.RepeatModeOption
 import com.mixplayer.app.data.VideoRepository
@@ -229,7 +232,10 @@ fun VideoPlayerScreen(
     val currentOnPlayingChanged by rememberUpdatedState(onPlayingChanged)
     val currentRepeatMode by rememberUpdatedState(prefs.repeatMode)
     val currentAutoPlayNext by rememberUpdatedState(prefs.autoPlayNext)
-    val currentBoostPercent by rememberUpdatedState(prefs.audioBoostPercent)
+
+    val gainProcessor = remember {
+        GainAudioProcessor().apply { boostPercent = prefs.audioBoostPercent }
+    }
 
     // Session-persistent preferences across playlist
     var controlsVisible by remember { mutableStateOf(true) }
@@ -250,7 +256,6 @@ fun VideoPlayerScreen(
     var panOffset by remember(videoUri, playbackNonce) { mutableStateOf(Offset.Zero) }
     var externalSubUri by remember(videoUri, playbackNonce) { mutableStateOf<Uri?>(null) }
     var externalSubLabel by remember(videoUri, playbackNonce) { mutableStateOf("External Subtitle") }
-    var loudnessEnhancer by remember(videoUri, playbackNonce) { mutableStateOf<LoudnessEnhancer?>(null) }
 
     var isHoldBoosting by remember { mutableStateOf(false) }
     var trackDialog by remember { mutableStateOf(TrackDialogType.NONE) }
@@ -335,7 +340,21 @@ fun VideoPlayerScreen(
             prefs.markRecentlyPlayed(videoId)
         }
 
-        val player = ExoPlayer.Builder(context).build().apply {
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(gainProcessor))
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+            }
+        }
+
+        val player = ExoPlayer.Builder(context, renderersFactory).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -370,19 +389,6 @@ fun VideoPlayerScreen(
             override fun onTracksChanged(tracks: Tracks) {
                 currentTracks = tracks
             }
-
-            override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                if (audioSessionId > 0) {
-                    runCatching {
-                        loudnessEnhancer?.release()
-                        loudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
-                            val gainMb = ((currentBoostPercent - 100) * 12).coerceIn(0, 1200)
-                            setTargetGain(gainMb)
-                            enabled = gainMb > 0
-                        }
-                    }
-                }
-            }
         }
 
         player.addListener(listener)
@@ -405,8 +411,6 @@ fun VideoPlayerScreen(
             if (videoId > 0L) {
                 prefs.savePlaybackPosition(videoId, player.currentPosition, player.duration)
             }
-            runCatching { loudnessEnhancer?.release() }
-            loudnessEnhancer = null
             currentOnPlayingChanged(false)
             player.removeListener(listener)
             runCatching { session?.release() }
@@ -456,14 +460,9 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Apply LoudnessEnhancer audio boost
-    LaunchedEffect(prefs.audioBoostPercent, loudnessEnhancer) {
-        val enhancer = loudnessEnhancer ?: return@LaunchedEffect
-        val gainMb = ((prefs.audioBoostPercent - 100) * 12).coerceIn(0, 1200)
-        runCatching {
-            enhancer.setTargetGain(gainMb)
-            enhancer.enabled = gainMb > 0
-        }
+    // Sync software PCM GainAudioProcessor whenever boost percentage changes
+    LaunchedEffect(prefs.audioBoostPercent) {
+        gainProcessor.boostPercent = prefs.audioBoostPercent
     }
 
     // Sleep timer countdown -> auto pause
@@ -1433,17 +1432,18 @@ fun VideoPlayerScreen(
         }
 
         if (showBoostDialog) {
+            val boostPresets = listOf(100, 125, 150, 175, 200)
             AlertDialog(
                 onDismissRequest = { showBoostDialog = false },
                 containerColor = MaterialTheme.colorScheme.surface,
                 title = { Text("Audio Boost", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Volume Boost", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Software DSP Gain", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 text = "${prefs.audioBoostPercent}%",
                                 color = MaterialTheme.colorScheme.secondary,
@@ -1452,22 +1452,65 @@ fun VideoPlayerScreen(
                         }
                         Slider(
                             value = prefs.audioBoostPercent.toFloat(),
-                            onValueChange = { prefs.updateAudioBoost(it.roundToInt()) },
+                            onValueChange = { value ->
+                                val pct = value.roundToInt()
+                                gainProcessor.boostPercent = pct
+                                prefs.updateAudioBoost(pct)
+                            },
                             valueRange = 100f..200f,
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.secondary,
                                 activeTrackColor = MaterialTheme.colorScheme.primary
                             )
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            boostPresets.forEach { pct ->
+                                val selected = prefs.audioBoostPercent == pct
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                            else MaterialTheme.colorScheme.surfaceVariant
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f),
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable {
+                                            gainProcessor.boostPercent = pct
+                                            prefs.updateAudioBoost(pct)
+                                        }
+                                        .padding(vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "$pct%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                         Text(
-                            text = "Use carefully on headphones at high boost.",
+                            text = "Real-time PCM boost with soft-limiter. Use carefully on headphones.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { prefs.updateAudioBoost(100) }) { Text("Reset") }
+                    TextButton(onClick = {
+                        gainProcessor.boostPercent = 100
+                        prefs.updateAudioBoost(100)
+                    }) { Text("Reset") }
                 },
                 confirmButton = {
                     TextButton(onClick = { showBoostDialog = false }) { Text("Done") }
