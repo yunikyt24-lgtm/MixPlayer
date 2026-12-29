@@ -11,20 +11,24 @@ data class VideoItem(
     val folderName: String,
     val width: Int = 0,
     val height: Int = 0,
-    val dateAddedSec: Long = 0L
+    val dateAddedSec: Long = 0L,
+    val mimeType: String = "",
+    val relativePath: String = ""
 ) {
     val resolutionBadge: String?
-        get() {
-            val maxDim = maxOf(width, height)
-            return when {
-                maxDim >= 3800 -> "4K"
-                maxDim >= 1900 -> "1080p"
-                maxDim >= 1200 -> "720p"
-                maxDim >= 640 -> "480p"
-                maxDim > 0 -> "SD"
-                else -> null
-            }
-        }
+        get() = computeResolutionBadge(width, height)
+}
+
+fun computeResolutionBadge(width: Int, height: Int): String? {
+    val maxDim = maxOf(width, height)
+    return when {
+        maxDim >= 3800 -> "4K"
+        maxDim >= 1900 -> "1080p"
+        maxDim >= 1200 -> "720p"
+        maxDim >= 640 -> "480p"
+        maxDim > 0 -> "SD"
+        else -> null
+    }
 }
 
 fun formatDuration(ms: Long): String {
@@ -37,6 +41,18 @@ fun formatDuration(ms: Long): String {
         String.format("%d:%02d:%02d", hours, minutes, seconds)
     } else {
         String.format("%02d:%02d", minutes, seconds)
+    }
+}
+
+fun formatRemaining(durationMs: Long, positionMs: Long): String {
+    val remaining = (durationMs - positionMs).coerceAtLeast(0L)
+    val mins = ((remaining + 59_999L) / 60_000L).toInt()
+    return if (mins >= 60) {
+        val h = mins / 60
+        val m = mins % 60
+        "${h}h ${m}m left"
+    } else {
+        "${mins.coerceAtLeast(1)}m left"
     }
 }
 

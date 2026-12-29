@@ -16,15 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.TouchApp
@@ -50,23 +54,34 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.VideoItem
+import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.ui.components.ThumbnailCache
+import com.mixplayer.app.ui.components.VideoThumbnail
 import com.mixplayer.app.ui.theme.AccentPreset
+
+private enum class VaultDialogMode { NONE, CREATE_PIN, UNLOCK, CHANGE_PIN, DISABLE_VAULT }
 
 @Composable
 fun SettingsScreen(
     prefs: PlayerPreferences,
     allVideos: List<VideoItem> = emptyList(),
-    onPlayVideo: (VideoItem) -> Unit = {}
+    onOpenAppSettings: () -> Unit = {},
+    onPlayVideo: (VideoItem, List<VideoItem>) -> Unit = { _, _ -> }
 ) {
     var statusMessage by remember { mutableStateOf<String?>(null) }
-    var showPinDialog by remember { mutableStateOf(false) }
+    var vaultDialogMode by remember { mutableStateOf(VaultDialogMode.NONE) }
     var pinInput by remember { mutableStateOf("") }
+    var newPinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
     var showVaultPicker by remember { mutableStateOf(false) }
+    var vaultSearchQuery by remember { mutableStateOf("") }
+
     val speedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     val seekOptions = listOf(5, 10, 15, 30)
 
@@ -82,7 +97,7 @@ fun SettingsScreen(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Customize playback, theme, gestures & storage",
+                text = "Customize playback, theme, gestures, vault & storage",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.secondary
             )
@@ -150,10 +165,22 @@ fun SettingsScreen(
                         onCheckedChange = { prefs.updateAutoResume(it) }
                     )
                     SettingsSwitchRow(
+                        title = "Auto-Play Next Video",
+                        subtitle = "Automatically play next video in queue when finished",
+                        checked = prefs.autoPlayNext,
+                        onCheckedChange = { prefs.updateAutoPlayNext(it) }
+                    )
+                    SettingsSwitchRow(
                         title = "Auto Picture-in-Picture",
                         subtitle = "Enter PiP when leaving the app during playback",
                         checked = prefs.autoPip,
                         onCheckedChange = { prefs.updateAutoPip(it) }
+                    )
+                    SettingsSwitchRow(
+                        title = "Background Audio",
+                        subtitle = "Keep audio playing when minimized (if Auto PiP is off)",
+                        checked = prefs.backgroundPlay,
+                        onCheckedChange = { prefs.updateBackgroundPlay(it) }
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -198,6 +225,18 @@ fun SettingsScreen(
                         subtitle = "Swipe left/right to scrub through video",
                         checked = prefs.gestureSeek,
                         onCheckedChange = { prefs.updateGestureSeek(it) }
+                    )
+                    SettingsSwitchRow(
+                        title = "Pinch to Zoom & Pan",
+                        subtitle = "Pinch with two fingers to zoom up to 300%",
+                        checked = prefs.gesturePinchZoom,
+                        onCheckedChange = { prefs.updateGesturePinchZoom(it) }
+                    )
+                    SettingsSwitchRow(
+                        title = "Hold for 2x Speed",
+                        subtitle = "Long-press video to play at 2.0x temporarily",
+                        checked = prefs.gestureHoldSpeed,
+                        onCheckedChange = { prefs.updateGestureHoldSpeed(it) }
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -259,12 +298,12 @@ fun SettingsScreen(
                     title = "Private Vault",
                     icon = if (prefs.isVaultUnlocked) Icons.Default.LockOpen else Icons.Default.Lock
                 ) {
-                    val hasPin = prefs.vaultPin.isNotEmpty()
+                    val hasPin = prefs.hasVaultPin
                     Text(
                         text = if (!hasPin) {
-                            "Set a 4-digit PIN to hide private videos from Home, Library, and Folders."
+                            "Set a 4-digit PIN (SHA-256 protected) to hide private videos from Home, Library, and Folders."
                         } else if (prefs.isVaultUnlocked) {
-                            "Vault unlocked • ${prefs.vaultVideoIds.size} hidden video(s)"
+                            "Vault unlocked • ${prefs.vaultVideoIds.size} hidden video(s) • Auto-locks on background"
                         } else {
                             "Vault locked • ${prefs.vaultVideoIds.size} hidden video(s)"
                         },
@@ -290,8 +329,9 @@ fun SettingsScreen(
                                     statusMessage = "Private Vault locked."
                                 } else {
                                     pinInput = ""
+                                    newPinInput = ""
                                     pinError = null
-                                    showPinDialog = true
+                                    vaultDialogMode = if (!hasPin) VaultDialogMode.CREATE_PIN else VaultDialogMode.UNLOCK
                                 }
                             }
                         )
@@ -300,32 +340,79 @@ fun SettingsScreen(
                                 label = "Manage Videos",
                                 selected = false,
                                 modifier = Modifier.weight(1f),
-                                onClick = { showVaultPicker = true }
+                                onClick = {
+                                    vaultSearchQuery = ""
+                                    showVaultPicker = true
+                                }
                             )
                         }
                     }
 
-                    if (prefs.isVaultUnlocked) {
+                    if (hasPin && prefs.isVaultUnlocked) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ChoiceChipPill(
+                                label = "Change PIN",
+                                selected = false,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    pinInput = ""
+                                    newPinInput = ""
+                                    pinError = null
+                                    vaultDialogMode = VaultDialogMode.CHANGE_PIN
+                                }
+                            )
+                            ChoiceChipPill(
+                                label = "Remove Vault",
+                                selected = false,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    pinInput = ""
+                                    newPinInput = ""
+                                    pinError = null
+                                    vaultDialogMode = VaultDialogMode.DISABLE_VAULT
+                                }
+                            )
+                        }
+
                         val hiddenVideos = allVideos.filter { prefs.vaultVideoIds.contains(it.id) }
                         if (hiddenVideos.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 hiddenVideos.forEach { video ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                                            .clickable { onPlayVideo(video) }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            .clickable { onPlayVideo(video, hiddenVideos) }
+                                            .padding(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = video.title,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            modifier = Modifier.weight(1f)
+                                        VideoThumbnail(
+                                            uri = video.uri,
+                                            modifier = Modifier
+                                                .size(width = 64.dp, height = 40.dp)
+                                                .clip(RoundedCornerShape(8.dp))
                                         )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = video.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = formatDuration(video.durationMs),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
                                         TextButton(onClick = { prefs.toggleVaultVideo(video.id) }) {
                                             Text("Unhide")
                                         }
@@ -337,13 +424,14 @@ fun SettingsScreen(
                 }
             }
 
-            // Storage Management
+            // Storage & Permissions Management
             item {
-                SettingsSection(title = "Storage & Data", icon = Icons.Default.Storage) {
+                SettingsSection(title = "Storage & Permissions", icon = Icons.Default.Storage) {
                     val cacheMb = String.format("%.1f MB", ThumbnailCache.estimatedSizeMb())
                     SettingsActionRow(
                         title = "Clear Thumbnail Cache",
                         subtitle = "Currently using ~$cacheMb in memory",
+                        icon = Icons.Default.DeleteSweep,
                         onClick = {
                             ThumbnailCache.clear()
                             statusMessage = "Thumbnail cache cleared."
@@ -353,10 +441,18 @@ fun SettingsScreen(
                     SettingsActionRow(
                         title = "Clear Watch History & Resume Data",
                         subtitle = "${prefs.recentIds.size} recent • ${prefs.positionsMap.size} saved positions",
+                        icon = Icons.Default.DeleteSweep,
                         onClick = {
                             prefs.clearHistory()
                             statusMessage = "Watch history & continue-watching cleared."
                         }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SettingsActionRow(
+                        title = "App Permissions",
+                        subtitle = "Manage video access in Android Settings",
+                        icon = Icons.Default.AdminPanelSettings,
+                        onClick = onOpenAppSettings
                     )
                     statusMessage?.let { msg ->
                         Spacer(modifier = Modifier.height(8.dp))
@@ -371,92 +467,194 @@ fun SettingsScreen(
         }
     }
 
-    if (showPinDialog) {
-        val settingNewPin = prefs.vaultPin.isEmpty()
+    // Masked PIN Dialog (Create / Unlock / Change / Disable)
+    if (vaultDialogMode != VaultDialogMode.NONE) {
+        val titleText = when (vaultDialogMode) {
+            VaultDialogMode.CREATE_PIN -> "Create 4-Digit PIN"
+            VaultDialogMode.UNLOCK -> "Unlock Private Vault"
+            VaultDialogMode.CHANGE_PIN -> "Change Vault PIN"
+            VaultDialogMode.DISABLE_VAULT -> "Remove Vault Lock"
+            VaultDialogMode.NONE -> ""
+        }
         AlertDialog(
-            onDismissRequest = { showPinDialog = false },
+            onDismissRequest = { vaultDialogMode = VaultDialogMode.NONE },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = if (settingNewPin) "Create 4-Digit PIN" else "Enter Vault PIN",
-                    fontWeight = FontWeight.Bold
-                )
-            },
+            title = { Text(text = titleText, fontWeight = FontWeight.Bold) },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (vaultDialogMode == VaultDialogMode.DISABLE_VAULT) {
+                        Text(
+                            text = "Enter your current PIN to disable the vault and unhide all videos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     OutlinedTextField(
                         value = pinInput,
                         onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) pinInput = it },
                         singleLine = true,
-                        label = { Text("4-digit PIN") },
-                        isError = pinError != null
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        label = {
+                            Text(
+                                when (vaultDialogMode) {
+                                    VaultDialogMode.CREATE_PIN -> "New 4-digit PIN"
+                                    VaultDialogMode.CHANGE_PIN -> "Current 4-digit PIN"
+                                    else -> "4-digit PIN"
+                                }
+                            )
+                        },
+                        isError = pinError != null,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    if (vaultDialogMode == VaultDialogMode.CHANGE_PIN) {
+                        OutlinedTextField(
+                            value = newPinInput,
+                            onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) newPinInput = it },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            label = { Text("New 4-digit PIN") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     pinError?.let { err ->
-                        Spacer(modifier = Modifier.height(6.dp))
                         Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPinDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { vaultDialogMode = VaultDialogMode.NONE }) { Text("Cancel") }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (pinInput.length != 4) {
-                        pinError = "Please enter exactly 4 digits."
-                    } else if (settingNewPin) {
-                        prefs.saveVaultPin(pinInput)
-                        showPinDialog = false
-                        statusMessage = "Private Vault PIN created & unlocked."
-                    } else if (prefs.unlockVault(pinInput)) {
-                        showPinDialog = false
-                        statusMessage = "Private Vault unlocked."
-                    } else {
-                        pinError = "Incorrect PIN. Try again."
+                    when (vaultDialogMode) {
+                        VaultDialogMode.CREATE_PIN -> {
+                            if (pinInput.length != 4) {
+                                pinError = "Enter exactly 4 digits."
+                            } else {
+                                prefs.saveVaultPin(pinInput)
+                                vaultDialogMode = VaultDialogMode.NONE
+                                statusMessage = "Private Vault PIN created & unlocked."
+                            }
+                        }
+
+                        VaultDialogMode.UNLOCK -> {
+                            if (pinInput.length != 4) {
+                                pinError = "Enter exactly 4 digits."
+                            } else if (prefs.unlockVault(pinInput)) {
+                                vaultDialogMode = VaultDialogMode.NONE
+                                statusMessage = "Private Vault unlocked."
+                            } else {
+                                pinError = "Incorrect PIN. Try again."
+                            }
+                        }
+
+                        VaultDialogMode.CHANGE_PIN -> {
+                            if (pinInput.length != 4 || newPinInput.length != 4) {
+                                pinError = "Both PINs must be 4 digits."
+                            } else if (prefs.changeVaultPin(pinInput, newPinInput)) {
+                                vaultDialogMode = VaultDialogMode.NONE
+                                statusMessage = "Vault PIN updated."
+                            } else {
+                                pinError = "Current PIN is incorrect."
+                            }
+                        }
+
+                        VaultDialogMode.DISABLE_VAULT -> {
+                            if (pinInput.length != 4) {
+                                pinError = "Enter your 4-digit PIN."
+                            } else if (prefs.disableVault(pinInput)) {
+                                vaultDialogMode = VaultDialogMode.NONE
+                                statusMessage = "Private Vault disabled and all videos restored."
+                            } else {
+                                pinError = "Incorrect PIN."
+                            }
+                        }
+
+                        VaultDialogMode.NONE -> Unit
                     }
-                }) { Text(if (settingNewPin) "Save" else "Unlock") }
+                }) { Text("Confirm") }
             }
         )
     }
 
+    // Vault Video Picker with Thumbnails & Search
     if (showVaultPicker) {
+        val filtered = remember(allVideos, vaultSearchQuery) {
+            if (vaultSearchQuery.isBlank()) allVideos
+            else allVideos.filter { it.title.contains(vaultSearchQuery, ignoreCase = true) }
+        }
         AlertDialog(
             onDismissRequest = { showVaultPicker = false },
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Hide / Unhide Videos", fontWeight = FontWeight.Bold) },
             text = {
-                LazyColumn(
-                    modifier = Modifier.height(280.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(allVideos.size) { index ->
-                        val video = allVideos[index]
-                        val isHidden = prefs.vaultVideoIds.contains(video.id)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isHidden) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                    else Color.Transparent
-                                )
-                                .clickable { prefs.toggleVaultVideo(video.id) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = vaultSearchQuery,
+                        onValueChange = { vaultSearchQuery = it },
+                        placeholder = { Text("Search videos...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (filtered.isEmpty()) {
+                        Text(
+                            text = "No videos available to manage.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.height(260.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = video.title,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (isHidden) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = "Hidden",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                            items(filtered, key = { it.id }) { video ->
+                                val isHidden = prefs.vaultVideoIds.contains(video.id)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isHidden) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable { prefs.toggleVaultVideo(video.id) }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    VideoThumbnail(
+                                        uri = video.uri,
+                                        modifier = Modifier
+                                            .size(width = 48.dp, height = 32.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = video.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = video.folderName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (isHidden) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = "Hidden",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -563,7 +761,8 @@ private fun ChoiceChipPill(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
         )
     }
 }
@@ -572,6 +771,7 @@ private fun ChoiceChipPill(
 private fun SettingsActionRow(
     title: String,
     subtitle: String,
+    icon: ImageVector,
     onClick: () -> Unit
 ) {
     Row(
@@ -592,7 +792,7 @@ private fun SettingsActionRow(
             )
         }
         Icon(
-            imageVector = Icons.Default.DeleteSweep,
+            imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.secondary
         )

@@ -24,9 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,10 +39,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,36 +55,42 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.VideoItem
 import com.mixplayer.app.data.formatDuration
+import com.mixplayer.app.data.formatFileSize
+import com.mixplayer.app.data.formatRemaining
 import com.mixplayer.app.ui.components.VideoThumbnail
 
 @Composable
 fun HomeDashboardScreen(
     videos: List<VideoItem>,
     isLoading: Boolean,
-    hasPermission: Boolean,
+    hasAccess: Boolean,
+    hasPartialAccess: Boolean,
     prefs: PlayerPreferences,
     onRequestPermission: () -> Unit,
-    onVideoClick: (VideoItem) -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onOpenFilePicker: () -> Unit,
+    onStreamUrl: (url: String, title: String) -> Unit,
+    onVideoClick: (VideoItem, List<VideoItem>) -> Unit,
     onOpenLibrary: () -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var showStreamDialog by remember { mutableStateOf(false) }
+    var streamUrlInput by remember { mutableStateOf("") }
+    var streamTitleInput by remember { mutableStateOf("") }
 
     val videoMap = remember(videos) { videos.associateBy { it.id } }
 
     val continueWatching = remember(videos, prefs.positionsMap, prefs.recentIds) {
         val ordered = prefs.recentIds.mapNotNull { videoMap[it] }
         val inProgress = ordered.filter { prefs.getPlaybackPosition(it.id) > 1_500L }
-        when {
-            inProgress.isNotEmpty() -> inProgress
-            ordered.isNotEmpty() -> ordered.take(8)
-            else -> videos.filter { prefs.getPlaybackPosition(it.id) > 1_500L }.ifEmpty { videos.take(8) }
-        }
+        inProgress.ifEmpty { videos.filter { prefs.getPlaybackPosition(it.id) > 1_500L } }
     }
 
     val recentlyPlayed = remember(videos, prefs.recentIds) {
@@ -101,15 +114,15 @@ fun HomeDashboardScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Luxury Header
+        // Luxury Header with Stream URL & Open File buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "MIXPLAYER",
                     style = MaterialTheme.typography.headlineSmall,
@@ -117,30 +130,26 @@ fun HomeDashboardScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = if (hasPermission) "${videos.size} videos ready to watch" else "Cinema Experience",
+                    text = if (hasAccess) "${videos.size} videos ready to watch" else "Cinema Experience",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.secondary
                 )
             }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HeaderActionChip(
+                    icon = Icons.Default.FolderOpen,
+                    label = "File",
+                    onClick = onOpenFilePicker
                 )
-            ) {
-                Text(
-                    text = "PRO",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                HeaderActionChip(
+                    icon = Icons.Default.Link,
+                    label = "Stream",
+                    onClick = { showStreamDialog = true }
                 )
             }
         }
 
-        if (!hasPermission) {
+        if (!hasAccess) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -171,24 +180,79 @@ fun HomeDashboardScreen(
                 }
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
-                    text = "Grant media access to unlock your cinematic video library.",
+                    text = "Grant media access to unlock your cinematic video library, or open a video file / stream URL above.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(18.dp))
-                Button(
-                    onClick = onRequestPermission,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onRequestPermission,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Text(
+                            text = "Allow Access",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenAppSettings,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Settings")
+                    }
+                }
+            }
+            if (showStreamDialog) {
+                StreamUrlDialog(
+                    url = streamUrlInput,
+                    title = streamTitleInput,
+                    onUrlChange = { streamUrlInput = it },
+                    onTitleChange = { streamTitleInput = it },
+                    onDismiss = { showStreamDialog = false },
+                    onPlay = {
+                        onStreamUrl(streamUrlInput, streamTitleInput)
+                        showStreamDialog = false
+                    }
+                )
+            }
+            return@Column
+        }
+
+        if (hasPartialAccess) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onRequestPermission),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Allow Videos Access",
+                        text = "Limited media access active. Tap to allow more videos.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Manage",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
-            return@Column
         }
 
         // Search Bar
@@ -229,12 +293,9 @@ fun HomeDashboardScreen(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
-            return@Column
-        }
-
-        if (searchQuery.isNotBlank()) {
+        } else if (searchQuery.isNotBlank()) {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (filteredVideos.isEmpty()) {
@@ -249,19 +310,20 @@ fun HomeDashboardScreen(
                     items(filteredVideos, key = { it.id }) { video ->
                         CompactVideoCard(
                             video = video,
+                            progressFraction = computeProgress(prefs, video),
                             isFavourite = prefs.favourites.contains(video.id),
                             onToggleFavourite = { prefs.toggleFavourite(video.id) },
-                            onClick = { onVideoClick(video) }
+                            onClick = { onVideoClick(video, filteredVideos) }
                         )
                     }
                 }
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 110.dp),
+                contentPadding = PaddingValues(bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                // Continue Watching Carousel
+                // Real Continue Watching Carousel (only in-progress videos)
                 if (continueWatching.isNotEmpty()) {
                     item {
                         SectionHeader(title = "Continue Watching")
@@ -277,11 +339,24 @@ fun HomeDashboardScreen(
                                 } else 0f
                                 ContinueWatchingCard(
                                     video = video,
+                                    savedPosMs = savedPos,
                                     progress = progress,
-                                    onClick = { onVideoClick(video) }
+                                    onClick = { onVideoClick(video, continueWatching) }
                                 )
                             }
                         }
+                    }
+                } else if (videos.isNotEmpty()) {
+                    // Featured Quick-Pick hero card when nothing is half-watched yet
+                    item {
+                        val featured = videos.first()
+                        SectionHeader(title = "Featured")
+                        Spacer(modifier = Modifier.height(10.dp))
+                        FeaturedHeroCard(
+                            video = featured,
+                            onClick = { onVideoClick(featured, videos) },
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
                     }
                 }
 
@@ -297,7 +372,7 @@ fun HomeDashboardScreen(
                             items(recentlyPlayed, key = { it.id }) { video ->
                                 PosterVideoCard(
                                     video = video,
-                                    onClick = { onVideoClick(video) }
+                                    onClick = { onVideoClick(video, recentlyPlayed) }
                                 )
                             }
                         }
@@ -316,7 +391,7 @@ fun HomeDashboardScreen(
                             items(favourites, key = { it.id }) { video ->
                                 PosterVideoCard(
                                     video = video,
-                                    onClick = { onVideoClick(video) }
+                                    onClick = { onVideoClick(video, favourites) }
                                 )
                             }
                         }
@@ -326,28 +401,145 @@ fun HomeDashboardScreen(
                 // Latest Videos preview
                 item {
                     SectionHeader(
-                        title = "All Videos",
+                        title = "Latest Videos",
                         actionLabel = "See All",
                         onAction = onOpenLibrary
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        videos.take(6).forEach { video ->
-                            CompactVideoCard(
-                                video = video,
-                                isFavourite = prefs.favourites.contains(video.id),
-                                onToggleFavourite = { prefs.toggleFavourite(video.id) },
-                                onClick = { onVideoClick(video) }
-                            )
+                    if (videos.isEmpty()) {
+                        Text(
+                            text = "No local videos found on this device.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            videos.take(8).forEach { video ->
+                                CompactVideoCard(
+                                    video = video,
+                                    progressFraction = computeProgress(prefs, video),
+                                    isFavourite = prefs.favourites.contains(video.id),
+                                    onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                                    onClick = { onVideoClick(video, videos) }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    if (showStreamDialog) {
+        StreamUrlDialog(
+            url = streamUrlInput,
+            title = streamTitleInput,
+            onUrlChange = { streamUrlInput = it },
+            onTitleChange = { streamTitleInput = it },
+            onDismiss = { showStreamDialog = false },
+            onPlay = {
+                onStreamUrl(streamUrlInput, streamTitleInput)
+                showStreamDialog = false
+            }
+        )
+    }
+}
+
+private fun computeProgress(prefs: PlayerPreferences, video: VideoItem): Float {
+    val saved = prefs.getPlaybackPosition(video.id)
+    if (saved <= 1_500L || video.durationMs <= 0L) return 0f
+    return (saved.toFloat() / video.durationMs).coerceIn(0f, 1f)
+}
+
+@Composable
+private fun HeaderActionChip(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun StreamUrlDialog(
+    url: String,
+    title: String,
+    onUrlChange: (String) -> Unit,
+    onTitleChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Play Network Stream", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Supports MP4, MKV, HLS (.m3u8), DASH (.mpd), and RTSP URLs.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = onUrlChange,
+                    label = { Text("Stream URL") },
+                    placeholder = { Text("https://example.com/video.m3u8") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = onTitleChange,
+                    label = { Text("Title (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onPlay,
+                enabled = url.trim().startsWith("http://") ||
+                    url.trim().startsWith("https://") ||
+                    url.trim().startsWith("rtsp://")
+            ) {
+                Text("Play")
+            }
+        }
+    )
 }
 
 @Composable
@@ -385,8 +577,97 @@ private fun SectionHeader(
 }
 
 @Composable
+private fun FeaturedHeroCard(
+    video: VideoItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(176.dp)
+        ) {
+            VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.88f))
+                        )
+                    )
+            )
+            video.resolutionBadge?.let { badge ->
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.secondary)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = video.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${formatDuration(video.durationMs)} • ${formatFileSize(video.sizeBytes)} • ${video.folderName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Play featured video",
+                        tint = Color.Black,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ContinueWatchingCard(
     video: VideoItem,
+    savedPosMs: Long,
     progress: Float,
     onClick: () -> Unit
 ) {
@@ -410,7 +691,7 @@ private fun ContinueWatchingCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))
                             )
                         )
                 )
@@ -419,7 +700,7 @@ private fun ContinueWatchingCard(
                         .align(Alignment.Center)
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -463,9 +744,9 @@ private fun ContinueWatchingCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = formatDuration(video.durationMs),
+                    text = formatRemaining(video.durationMs, savedPosMs),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
         }
@@ -519,8 +800,10 @@ private fun PosterVideoCard(
 @Composable
 fun CompactVideoCard(
     video: VideoItem,
+    progressFraction: Float = 0f,
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
+    onMoreClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -566,6 +849,17 @@ fun CompactVideoCard(
                         .background(Color.Black.copy(alpha = 0.8f))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 )
+                if (progressFraction > 0.01f) {
+                    LinearProgressIndicator(
+                        progress = { progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .align(Alignment.BottomCenter),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.25f)
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -578,7 +872,7 @@ fun CompactVideoCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = video.folderName,
+                    text = "${video.folderName} • ${formatFileSize(video.sizeBytes)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -591,6 +885,15 @@ fun CompactVideoCard(
                     contentDescription = "Toggle favourite",
                     tint = if (isFavourite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (onMoreClick != null) {
+                IconButton(onClick = onMoreClick) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "More actions",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

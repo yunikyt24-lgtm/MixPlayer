@@ -1,20 +1,30 @@
 package com.mixplayer.app
 
 import android.Manifest
+import android.app.Activity
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Rational
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -46,10 +56,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,17 +65,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.mixplayer.app.data.VideoItem
-import com.mixplayer.app.data.VideoRepository
+import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.rememberPlayerPreferences
 import com.mixplayer.app.ui.HomeDashboardScreen
+import com.mixplayer.app.ui.MixViewModel
+import com.mixplayer.app.ui.PipControlCommand
 import com.mixplayer.app.ui.SettingsScreen
 import com.mixplayer.app.ui.VideoLibraryScreen
 import com.mixplayer.app.ui.VideoPlayerScreen
 import com.mixplayer.app.ui.theme.MixPlayerTheme
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 private enum class AppTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
@@ -78,24 +88,107 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 
 class MainActivity : ComponentActivity() {
 
-    private var isVideoActive = false
+    private val mixViewModel: MixViewModel by viewModels()
+    private val inPipModeState = mutableStateOf(false)
+    private val pipCommands = MutableSharedFlow<PipControlCommand>(extraBufferCapacity = 8)
+
     private var isVideoPlaying = false
     private var autoPipEnabled = true
-    private val inPipModeState = mutableStateOf(false)
+    private var preferencesRef: PlayerPreferences? = null
+
+    private val pipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_PIP_TOGGLE_PLAY -> pipCommands.tryEmit(PipControlCommand.TOGGLE_PLAY)
+                ACTION_PIP_REWIND -> pipCommands.tryEmit(PipControlCommand.REWIND)
+                ACTION_PIP_FORWARD -> pipCommands.tryEmit(PipControlCommand.FORWARD)
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPipParams(playing: Boolean): PictureInPictureParams {
+        val rewindIntent = PendingIntent.getBroadcast(
+            this,
+            101,
+            Intent(ACTION_PIP_REWIND).setPackage(packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val playPauseIntent = PendingIntent.getBroadcast(
+            this,
+            102,
+            Intent(ACTION_PIP_TOGGLE_PLAY).setPackage(packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val forwardIntent = PendingIntent.getBroadcast(
+            this,
+            103,
+            Intent(ACTION_PIP_FORWARD).setPackage(packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val playPauseIcon = Icon.createWithResource(
+            this,
+            if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        )
+        val actions = listOf(
+            RemoteAction(
+                Icon.createWithResource(this, android.R.drawable.ic_media_rew),
+                "Rewind",
+                "Rewind",
+                rewindIntent
+            ),
+            RemoteAction(
+                playPauseIcon,
+                if (playing) "Pause" else "Play",
+                if (playing) "Pause" else "Play",
+                playPauseIntent
+            ),
+            RemoteAction(
+                Icon.createWithResource(this, android.R.drawable.ic_media_ff),
+                "Forward",
+                "Forward",
+                forwardIntent
+            )
+        )
+
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .setActions(actions)
+            .build()
+    }
 
     private fun enterPipMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val params = PictureInPictureParams.Builder()
-                .setAspectRatio(Rational(16, 9))
-                .build()
-            enterPictureInPictureMode(params)
+            enterPictureInPictureMode(buildPipParams(isVideoPlaying))
+        }
+    }
+
+    private fun updatePipActions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && mixViewModel.activeUri != null) {
+            runCatching { setPictureInPictureParams(buildPipParams(isVideoPlaying)) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW) {
+            intent.data?.let { mixViewModel.openExternalUri(it) }
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (isVideoActive && isVideoPlaying && autoPipEnabled) {
+        if (mixViewModel.activeUri != null && isVideoPlaying && autoPipEnabled) {
             enterPipMode()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!inPipModeState.value) {
+            preferencesRef?.lockVault()
         }
     }
 
@@ -107,91 +200,125 @@ class MainActivity : ComponentActivity() {
         inPipModeState.value = isInPictureInPictureMode
     }
 
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(pipReceiver) }
+        super.onDestroy()
+    }
+
+    private fun readPermissionState(): Pair<Boolean, Boolean> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val full = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) ==
+                PackageManager.PERMISSION_GRANTED
+            val partial = !full && ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            ) == PackageManager.PERMISSION_GRANTED
+            full to partial
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val full = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) ==
+                PackageManager.PERMISSION_GRANTED
+            full to false
+        } else {
+            val full = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+            full to false
+        }
+    }
+
+    private fun openAppSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        )
+        startActivity(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val externalUri: Uri? = if (intent?.action == Intent.ACTION_VIEW) intent.data else null
-        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_VIDEO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
+        val filter = IntentFilter().apply {
+            addAction(ACTION_PIP_TOGGLE_PLAY)
+            addAction(ACTION_PIP_REWIND)
+            addAction(ACTION_PIP_FORWARD)
+        }
+        ContextCompat.registerReceiver(this, pipReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_VIEW) {
+            intent.data?.let { mixViewModel.openExternalUri(it) }
+        }
+
+        val permissionsToRequest = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+                Manifest.permission.READ_MEDIA_VIDEO
+            )
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
 
         setContent {
             val prefs = rememberPlayerPreferences(this)
+            preferencesRef = prefs
             autoPipEnabled = prefs.autoPip
 
             MixPlayerTheme(accentPreset = prefs.accentPreset) {
-                val scope = rememberCoroutineScope()
-                var hasPermission by remember {
-                    mutableStateOf(
-                        ContextCompat.checkSelfPermission(this, permission) ==
-                            PackageManager.PERMISSION_GRANTED
-                    )
-                }
-                var videos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
-                var isLoading by remember { mutableStateOf(false) }
                 var activeTab by remember { mutableStateOf(AppTab.HOME) }
-                var activeVideoId by remember { mutableLongStateOf(-1L) }
-                var activeUri by remember { mutableStateOf(externalUri) }
-                var activeTitle by remember {
-                    mutableStateOf(externalUri?.lastPathSegment ?: "Video")
-                }
-
-                isVideoActive = activeUri != null
-
-                fun loadAllVideos() {
-                    if (!hasPermission) return
-                    scope.launch {
-                        isLoading = true
-                        videos = VideoRepository.loadVideos(this@MainActivity)
-                        isLoading = false
-                    }
-                }
 
                 val permissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestPermission()
-                ) { granted ->
-                    hasPermission = granted
-                    if (granted) loadAllVideos()
+                    contract = ActivityResultContracts.RequestMultiplePermissions()
+                ) {
+                    val (full, partial) = readPermissionState()
+                    mixViewModel.updatePermissionState(full, partial)
                 }
 
-                LaunchedEffect(hasPermission) {
-                    if (hasPermission) loadAllVideos()
-                }
-
-                val publicVideos = remember(videos, prefs.vaultVideoIds) {
-                    videos.filter { !prefs.vaultVideoIds.contains(it.id) }
-                }
-
-                if (activeUri != null) {
-                    BackHandler {
-                        activeUri = null
+                val openFileLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        mixViewModel.openExternalUri(uri)
                     }
+                }
+
+                val deleteLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartIntentSenderForResult()
+                ) { result ->
+                    if (result.resultCode == Activity.RESULT_OK) {
+                        mixViewModel.loadVideos()
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    val (full, partial) = readPermissionState()
+                    mixViewModel.updatePermissionState(full, partial)
+                }
+
+                val publicVideos = remember(mixViewModel.videos, prefs.vaultVideoIds) {
+                    mixViewModel.videos.filter { !prefs.vaultVideoIds.contains(it.id) }
+                }
+
+                val activeUri = mixViewModel.activeUri
+                if (activeUri != null) {
                     VideoPlayerScreen(
-                        videoId = activeVideoId,
-                        videoUri = activeUri!!,
-                        title = activeTitle,
+                        videoId = mixViewModel.activeVideoId,
+                        videoUri = activeUri,
+                        title = mixViewModel.activeTitle,
+                        isVaultVideo = mixViewModel.isPlayingVaultVideo,
                         prefs = prefs,
                         isInPipMode = inPipModeState.value,
+                        hasNext = mixViewModel.hasNext(prefs.repeatMode),
+                        hasPrevious = mixViewModel.hasPrevious(prefs.repeatMode),
+                        pipCommands = pipCommands,
                         onEnterPip = { enterPipMode() },
-                        onPlayingChanged = { playing -> isVideoPlaying = playing },
-                        onVideoEnded = {
-                            val list = if (prefs.vaultVideoIds.contains(activeVideoId)) {
-                                videos.filter { prefs.vaultVideoIds.contains(it.id) }
-                            } else {
-                                publicVideos
-                            }
-                            val idx = list.indexOfFirst { it.id == activeVideoId }
-                            if (idx >= 0 && idx + 1 < list.size) {
-                                val next = list[idx + 1]
-                                activeVideoId = next.id
-                                activeUri = next.uri
-                                activeTitle = next.title
-                            }
+                        onPlayingChanged = { playing ->
+                            isVideoPlaying = playing
+                            updatePipActions()
                         },
-                        onBack = { activeUri = null }
+                        onNext = { mixViewModel.playNext(prefs.repeatMode) },
+                        onPrevious = { mixViewModel.playPrevious(prefs.repeatMode) },
+                        onBack = { mixViewModel.closePlayer() }
                     )
                 } else {
                     Box(
@@ -209,51 +336,60 @@ class MainActivity : ComponentActivity() {
                             when (tab) {
                                 AppTab.HOME -> HomeDashboardScreen(
                                     videos = publicVideos,
-                                    isLoading = isLoading,
-                                    hasPermission = hasPermission,
+                                    isLoading = mixViewModel.isLoading,
+                                    hasAccess = mixViewModel.hasAnyMediaAccess,
+                                    hasPartialAccess = mixViewModel.hasPartialPermission,
                                     prefs = prefs,
-                                    onRequestPermission = { permissionLauncher.launch(permission) },
-                                    onVideoClick = { video ->
-                                        activeVideoId = video.id
-                                        activeUri = video.uri
-                                        activeTitle = video.title
-                                    },
+                                    onRequestPermission = { permissionLauncher.launch(permissionsToRequest) },
+                                    onOpenAppSettings = { openAppSettings() },
+                                    onOpenFilePicker = { openFileLauncher.launch(arrayOf("video/*")) },
+                                    onStreamUrl = { url, streamTitle -> mixViewModel.openStreamUrl(url, streamTitle) },
+                                    onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) },
                                     onOpenLibrary = { activeTab = AppTab.LIBRARY }
                                 )
 
                                 AppTab.LIBRARY -> VideoLibraryScreen(
                                     videos = publicVideos,
-                                    isLoading = isLoading,
+                                    isLoading = mixViewModel.isLoading,
                                     foldersMode = false,
                                     prefs = prefs,
-                                    onRefresh = { loadAllVideos() },
-                                    onVideoClick = { video ->
-                                        activeVideoId = video.id
-                                        activeUri = video.uri
-                                        activeTitle = video.title
-                                    }
+                                    onRefresh = { mixViewModel.loadVideos() },
+                                    onRequestDelete = { video ->
+                                        mixViewModel.requestDeleteVideo(
+                                            video = video,
+                                            onNeedConfirmation = { sender ->
+                                                deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                                            },
+                                            onDeleted = {}
+                                        )
+                                    },
+                                    onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) }
                                 )
 
                                 AppTab.FOLDERS -> VideoLibraryScreen(
                                     videos = publicVideos,
-                                    isLoading = isLoading,
+                                    isLoading = mixViewModel.isLoading,
                                     foldersMode = true,
                                     prefs = prefs,
-                                    onRefresh = { loadAllVideos() },
-                                    onVideoClick = { video ->
-                                        activeVideoId = video.id
-                                        activeUri = video.uri
-                                        activeTitle = video.title
-                                    }
+                                    onRefresh = { mixViewModel.loadVideos() },
+                                    onRequestDelete = { video ->
+                                        mixViewModel.requestDeleteVideo(
+                                            video = video,
+                                            onNeedConfirmation = { sender ->
+                                                deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                                            },
+                                            onDeleted = {}
+                                        )
+                                    },
+                                    onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) }
                                 )
 
                                 AppTab.SETTINGS -> SettingsScreen(
                                     prefs = prefs,
-                                    allVideos = videos,
-                                    onPlayVideo = { video ->
-                                        activeVideoId = video.id
-                                        activeUri = video.uri
-                                        activeTitle = video.title
+                                    allVideos = mixViewModel.videos,
+                                    onOpenAppSettings = { openAppSettings() },
+                                    onPlayVideo = { video, queue ->
+                                        mixViewModel.playVideo(video, queue, isVault = true)
                                     }
                                 )
                             }
@@ -266,12 +402,18 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(horizontal = 18.dp, vertical = 12.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                         )
                     }
                 }
             }
         }
+    }
+
+    companion object {
+        private const val ACTION_PIP_TOGGLE_PLAY = "com.mixplayer.app.PIP_TOGGLE_PLAY"
+        private const val ACTION_PIP_REWIND = "com.mixplayer.app.PIP_REWIND"
+        private const val ACTION_PIP_FORWARD = "com.mixplayer.app.PIP_FORWARD"
     }
 }
 
@@ -292,8 +434,8 @@ private fun FloatingBottomNav(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppTab.entries.forEach { tab ->
@@ -308,10 +450,11 @@ private fun FloatingBottomNav(
                 )
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(18.dp))
                         .background(bgColor)
                         .clickable { onSelect(tab) }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
@@ -324,7 +467,10 @@ private fun FloatingBottomNav(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = tint
+                        color = tint,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

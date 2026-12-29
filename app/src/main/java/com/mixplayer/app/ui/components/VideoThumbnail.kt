@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,9 +41,15 @@ object ThumbnailCache {
         override fun sizeOf(key: String, bitmap: Bitmap): Int = bitmap.byteCount / 1024
     }
 
+    var cacheGeneration by mutableIntStateOf(0)
+        private set
+
     fun get(key: String): Bitmap? = cache.get(key)
     fun put(key: String, bitmap: Bitmap) { cache.put(key, bitmap) }
-    fun clear() { cache.evictAll() }
+    fun clear() {
+        cache.evictAll()
+        cacheGeneration++
+    }
     fun estimatedSizeMb(): Float = cache.size() / 1024f
 }
 
@@ -58,7 +65,11 @@ private suspend fun loadVideoThumbnail(context: Context, uri: Uri): Bitmap? =
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(context, uri)
-                    retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+                    val targetUs = if (durMs > 4_000L) 2_000_000L else (durMs * 250L).coerceAtLeast(0L)
+                    retriever.getFrameAtTime(targetUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?: retriever.getFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 } finally {
                     retriever.release()
                 }
@@ -77,9 +88,10 @@ fun VideoThumbnail(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var bitmap by remember(uri) { mutableStateOf(ThumbnailCache.get(uri.toString())) }
+    val generation = ThumbnailCache.cacheGeneration
+    var bitmap by remember(uri, generation) { mutableStateOf(ThumbnailCache.get(uri.toString())) }
 
-    LaunchedEffect(uri) {
+    LaunchedEffect(uri, generation) {
         if (bitmap == null) {
             bitmap = loadVideoThumbnail(context, uri)
         }
@@ -94,7 +106,7 @@ fun VideoThumbnail(
         contentAlignment = Alignment.Center
     ) {
         val bmp = bitmap
-        if (bmp != null) {
+        if (bmp != null && !bmp.isRecycled) {
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
