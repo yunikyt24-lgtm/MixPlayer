@@ -1,15 +1,19 @@
 package com.mixplayer.app
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,8 +30,38 @@ import com.mixplayer.app.ui.theme.MixPlayerTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
+    private var isVideoActive = false
+    private var isVideoPlaying = false
+    private val inPipModeState = mutableStateOf(false)
+
+    private fun enterPipMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isVideoActive && isVideoPlaying) {
+            enterPipMode()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPipModeState.value = isInPictureInPictureMode
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         val externalUri: Uri? = if (intent?.action == Intent.ACTION_VIEW) intent.data else null
         val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -51,6 +85,8 @@ class MainActivity : ComponentActivity() {
                 var activeTitle by remember {
                     mutableStateOf(externalUri?.lastPathSegment ?: "Video")
                 }
+
+                isVideoActive = activeUri != null
 
                 fun loadAllVideos() {
                     if (!hasPermission) return
@@ -79,6 +115,9 @@ class MainActivity : ComponentActivity() {
                     VideoPlayerScreen(
                         videoUri = activeUri!!,
                         title = activeTitle,
+                        isInPipMode = inPipModeState.value,
+                        onEnterPip = { enterPipMode() },
+                        onPlayingChanged = { playing -> isVideoPlaying = playing },
                         onBack = { activeUri = null }
                     )
                 } else {
