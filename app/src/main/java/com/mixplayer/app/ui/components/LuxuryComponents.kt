@@ -41,32 +41,36 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mixplayer.app.ui.theme.LocalIsLightTheme
 
 /**
- * Pure AMOLED black canvas with dynamic ambient aurora glows matching the active theme palette.
+ * Dynamic ambient canvas: pure AMOLED black on dark themes or soft porcelain pearl on Light theme,
+ * accented with subtle aurora glows from the active theme palette.
  */
 @Composable
 fun AmbientAuroraBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val isLight = LocalIsLightTheme.current
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
+    val baseBg = MaterialTheme.colorScheme.background
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(baseBg)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(primary.copy(alpha = 0.18f), Color.Transparent),
+                    colors = listOf(primary.copy(alpha = if (isLight) 0.11f else 0.18f), Color.Transparent),
                     center = Offset(120f, 120f),
                     radius = 840f
                 )
             )
             .background(
                 Brush.radialGradient(
-                    colors = listOf(secondary.copy(alpha = 0.13f), Color.Transparent),
+                    colors = listOf(secondary.copy(alpha = if (isLight) 0.09f else 0.13f), Color.Transparent),
                     center = Offset(950f, 1850f),
                     radius = 880f
                 )
@@ -76,7 +80,7 @@ fun AmbientAuroraBackground(
 }
 
 /**
- * Frosted theme-tinted glass card with diagonal luminous rim-light border.
+ * Frosted theme-tinted glass card with explicit high-contrast contentColor and rim-light border.
  */
 @Composable
 fun LuxuryGlassCard(
@@ -86,21 +90,37 @@ fun LuxuryGlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isLight = LocalIsLightTheme.current
     val shape: Shape = RoundedCornerShape(cornerRadius)
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
-    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
+    val surfaceColor = if (isLight) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+    }
 
     val borderBrush = if (glowAccent) {
         Brush.linearGradient(
-            listOf(primary.copy(alpha = 0.72f), secondary.copy(alpha = 0.62f))
+            listOf(
+                primary.copy(alpha = if (isLight) 0.55f else 0.72f),
+                secondary.copy(alpha = if (isLight) 0.45f else 0.62f)
+            )
+        )
+    } else if (isLight) {
+        Brush.linearGradient(
+            listOf(
+                primary.copy(alpha = 0.18f),
+                Color(0xFFE1E6F0),
+                secondary.copy(alpha = 0.14f)
+            )
         )
     } else {
         Brush.linearGradient(
             listOf(
-                primary.copy(alpha = 0.28f),
-                Color.White.copy(alpha = 0.12f),
-                secondary.copy(alpha = 0.20f)
+                primary.copy(alpha = 0.30f),
+                Color.White.copy(alpha = 0.13f),
+                secondary.copy(alpha = 0.22f)
             )
         )
     }
@@ -110,10 +130,12 @@ fun LuxuryGlassCard(
     Surface(
         modifier = modifier
             .clip(shape)
-            .border(BorderStroke(1.dp, borderBrush), shape)
             .then(clickableModifier),
         shape = shape,
-        color = surfaceColor
+        color = surfaceColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, borderBrush),
+        shadowElevation = if (isLight) 3.dp else 0.dp
     ) {
         Column(content = content)
     }
@@ -127,6 +149,7 @@ fun ResolutionGlowBadge(
     text: String,
     modifier: Modifier = Modifier
 ) {
+    val isLight = LocalIsLightTheme.current
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     Text(
@@ -135,7 +158,7 @@ fun ResolutionGlowBadge(
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 0.4.sp
         ),
-        color = Color(0xFF040508),
+        color = if (isLight) Color.White else Color(0xFF040508),
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(Brush.horizontalGradient(listOf(secondary, primary)))
@@ -144,15 +167,14 @@ fun ResolutionGlowBadge(
 }
 
 /**
- * Frosted theme-tinted time badge with tabular numerals so digits never jitter.
+ * Frosted dark overlay time badge for video thumbnails with tabular numerals.
  */
 @Composable
 fun DurationGlassChip(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    val surface = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
-    val accentBorder = MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f)
+    val accentBorder = MaterialTheme.colorScheme.secondary.copy(alpha = 0.40f)
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(
@@ -162,7 +184,7 @@ fun DurationGlassChip(
         color = Color.White,
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(surface)
+            .background(Color(0xCC090B12))
             .border(0.5.dp, accentBorder, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     )
@@ -176,12 +198,16 @@ fun NeonProgressBar(
     progress: Float,
     modifier: Modifier = Modifier
 ) {
+    val isLight = LocalIsLightTheme.current
     val clamped = progress.coerceIn(0f, 1f)
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     Box(
         modifier = modifier
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(
+                if (isLight) Color(0xFF0D111A).copy(alpha = 0.14f)
+                else Color.White.copy(alpha = 0.16f)
+            )
     ) {
         if (clamped > 0f) {
             Box(
@@ -205,6 +231,7 @@ fun SleekCinemaSeekBar(
     onSeekFinished: () -> Unit = {},
     onDragStateChange: (Boolean) -> Unit = {},
     bufferedProgress: Float = 0f,
+    onLightSurface: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -230,6 +257,11 @@ fun SleekCinemaSeekBar(
 
     val clamped = progress.coerceIn(0f, 1f)
     val buffered = bufferedProgress.coerceIn(0f, 1f)
+    val inactiveColor = if (onLightSurface) {
+        Color(0xFF0D111A).copy(alpha = 0.16f)
+    } else {
+        Color.White.copy(alpha = 0.22f)
+    }
 
     Canvas(
         modifier = modifier
@@ -267,7 +299,7 @@ fun SleekCinemaSeekBar(
 
         // Inactive base rail
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.20f),
+            color = inactiveColor,
             topLeft = Offset(0f, topY),
             size = Size(w, th),
             cornerRadius = corner

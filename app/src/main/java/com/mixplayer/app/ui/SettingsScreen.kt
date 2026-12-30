@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Palette
@@ -67,6 +68,7 @@ import com.mixplayer.app.ui.components.SleekCinemaSeekBar
 import com.mixplayer.app.ui.components.ThumbnailCache
 import com.mixplayer.app.ui.components.VideoThumbnail
 import com.mixplayer.app.ui.theme.AccentPreset
+import com.mixplayer.app.ui.theme.LocalIsLightTheme
 
 private enum class VaultDialogMode { NONE, CREATE_PIN, UNLOCK, CHANGE_PIN, DISABLE_VAULT }
 
@@ -154,7 +156,7 @@ fun SettingsScreen(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.Black,
+                                color = if (LocalIsLightTheme.current) Color.White else Color.Black,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
@@ -171,17 +173,89 @@ fun SettingsScreen(
                     }
                 }
 
-                // Theme Customization (8 Dark Themes)
+                // Theme Customization (1 Light Theme + 8 Dark Themes)
                 item {
-                    SettingsSection(title = "Dark Theme Palette", icon = Icons.Default.Palette) {
+                    val isLightTheme = LocalIsLightTheme.current
+                    val lightPresets = remember { AccentPreset.entries.filter { it.isLight } }
+                    val darkPresets = remember { AccentPreset.entries.filter { !it.isLight } }
+
+                    SettingsSection(title = "Theme & Appearance", icon = Icons.Default.Palette) {
                         Text(
-                            text = "Select a theme to restyle surfaces, glass, glow & player HUD",
+                            text = "Choose Pearl White (Light Mode) or any of the 8 premium Dark themes",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
+
+                        // Featured Light Theme Card
+                        lightPresets.forEach { preset ->
+                            val selected = prefs.accentPreset == preset
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFFFFFFFF))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) preset.primary else Color(0xFFD5DCEB),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { prefs.updateAccent(preset) }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(listOf(preset.primary, preset.secondary))
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) Icons.Default.Check else Icons.Default.LightMode,
+                                        contentDescription = preset.label,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = preset.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0D111A)
+                                    )
+                                    Text(
+                                        text = "Crisp daylight white surfaces • High contrast",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF566176)
+                                    )
+                                }
+                                Text(
+                                    text = if (selected) "ACTIVE" else "LIGHT",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.8.sp
+                                    ),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (selected) Color.White else preset.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(
+                                            if (selected) preset.primary else preset.primary.copy(alpha = 0.12f)
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        // 8 Dark Themes Grid (always previewed on dark obsidian swatches)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AccentPreset.entries.chunked(2).forEach { rowPresets ->
+                            darkPresets.chunked(2).forEach { rowPresets ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -196,8 +270,8 @@ fun SettingsScreen(
                                                     if (selected) {
                                                         Brush.horizontalGradient(
                                                             listOf(
-                                                                preset.primary.copy(alpha = 0.22f),
-                                                                preset.secondary.copy(alpha = 0.16f)
+                                                                preset.primary.copy(alpha = 0.28f),
+                                                                preset.surfaceVariant
                                                             )
                                                         )
                                                     } else {
@@ -208,7 +282,11 @@ fun SettingsScreen(
                                                 )
                                                 .border(
                                                     width = if (selected) 1.5.dp else 1.dp,
-                                                    color = if (selected) preset.primary else Color.White.copy(alpha = 0.08f),
+                                                    color = when {
+                                                        selected -> preset.primary
+                                                        isLightTheme -> Color(0xFF0D111A).copy(alpha = 0.14f)
+                                                        else -> Color.White.copy(alpha = 0.10f)
+                                                    },
                                                     shape = RoundedCornerShape(14.dp)
                                                 )
                                                 .clickable { prefs.updateAccent(preset) }
@@ -224,7 +302,7 @@ fun SettingsScreen(
                                                     )
                                                     .border(
                                                         1.dp,
-                                                        if (selected) Color.White else Color.White.copy(alpha = 0.25f),
+                                                        if (selected) Color.White else Color.White.copy(alpha = 0.28f),
                                                         CircleShape
                                                     ),
                                                 contentAlignment = Alignment.Center
@@ -243,7 +321,7 @@ fun SettingsScreen(
                                                 text = preset.label,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                color = Color(0xFFF6F8FC),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -393,6 +471,7 @@ fun SettingsScreen(
                             val scaled = (0.7f + frac * 0.9f).coerceIn(0.7f, 1.6f)
                             prefs.updateSubtitleScale(scaled)
                         },
+                        onLightSurface = LocalIsLightTheme.current,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -846,7 +925,7 @@ private fun SettingsSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = MaterialTheme.colorScheme.primary
             )
         )
@@ -860,16 +939,21 @@ private fun ChoiceChipPill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val isLight = LocalIsLightTheme.current
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.14f else 0.22f)
                 else MaterialTheme.colorScheme.surfaceVariant
             )
             .border(
                 1.dp,
-                if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f),
+                when {
+                    selected -> MaterialTheme.colorScheme.primary
+                    isLight -> Color(0xFFD5DCEB)
+                    else -> Color.White.copy(alpha = 0.08f)
+                },
                 RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick)

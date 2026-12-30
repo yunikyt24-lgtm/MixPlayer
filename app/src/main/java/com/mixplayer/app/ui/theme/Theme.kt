@@ -1,20 +1,31 @@
 package com.mixplayer.app.ui.theme
 
+import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+
+val LocalIsLightTheme = compositionLocalOf { false }
 
 enum class AccentPreset(
     val label: String,
     val primary: Color,
     val secondary: Color,
     val surface: Color,
-    val surfaceVariant: Color
+    val surfaceVariant: Color,
+    val background: Color = Color(0xFF000000),
+    val isLight: Boolean = false
 ) {
     ELECTRIC_PURPLE(
         label = "Electric Purple",
@@ -71,6 +82,15 @@ enum class AccentPreset(
         secondary = Color(0xFFC084FC),
         surface = Color(0xFF150A14),
         surfaceVariant = Color(0xFF241223)
+    ),
+    PEARL_WHITE(
+        label = "Pearl White",
+        primary = Color(0xFF5B3DF5),
+        secondary = Color(0xFF008ECC),
+        surface = Color(0xFFFFFFFF),
+        surfaceVariant = Color(0xFFEEF1F8),
+        background = Color(0xFFF4F6FB),
+        isLight = true
     )
 }
 
@@ -122,22 +142,54 @@ fun MixPlayerTheme(
     accentPreset: AccentPreset = AccentPreset.ELECTRIC_PURPLE,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = darkColorScheme(
-        primary = accentPreset.primary,
-        onPrimary = Color(0xFF040407),
-        secondary = accentPreset.secondary,
-        onSecondary = Color(0xFF040407),
-        background = Color(0xFF000000),      // Pure AMOLED black
-        onBackground = Color(0xFFF6F8FC),
-        surface = accentPreset.surface,      // Harmonious theme-tinted obsidian surface
-        onSurface = Color(0xFFF6F8FC),
-        surfaceVariant = accentPreset.surfaceVariant,
-        onSurfaceVariant = Color(0xFF9EA8BE)
-    )
+    val isLight = accentPreset.isLight
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = isLight
+                controller.isAppearanceLightNavigationBars = isLight
+            }
+        }
+    }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = LuxuryTypography,
-        content = content
-    )
+    val colorScheme = if (isLight) {
+        lightColorScheme(
+            primary = accentPreset.primary,
+            onPrimary = Color.White,
+            secondary = accentPreset.secondary,
+            onSecondary = Color.White,
+            background = accentPreset.background,
+            onBackground = Color(0xFF0D111A),
+            surface = accentPreset.surface,
+            onSurface = Color(0xFF0D111A),
+            surfaceVariant = accentPreset.surfaceVariant,
+            onSurfaceVariant = Color(0xFF566176),
+            outline = Color(0xFFD5DCEB)
+        )
+    } else {
+        darkColorScheme(
+            primary = accentPreset.primary,
+            onPrimary = Color(0xFF040407),
+            secondary = accentPreset.secondary,
+            onSecondary = Color(0xFF040407),
+            background = accentPreset.background,
+            onBackground = Color(0xFFF6F8FC),
+            surface = accentPreset.surface,
+            onSurface = Color(0xFFF6F8FC),
+            surfaceVariant = accentPreset.surfaceVariant,
+            onSurfaceVariant = Color(0xFFA6B0C6),
+            outline = Color(0xFF282E42)
+        )
+    }
+
+    CompositionLocalProvider(LocalIsLightTheme provides isLight) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = LuxuryTypography,
+            content = content
+        )
+    }
 }

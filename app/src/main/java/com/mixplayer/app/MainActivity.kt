@@ -83,6 +83,7 @@ import com.mixplayer.app.ui.PipControlCommand
 import com.mixplayer.app.ui.SettingsScreen
 import com.mixplayer.app.ui.VideoLibraryScreen
 import com.mixplayer.app.ui.VideoPlayerScreen
+import com.mixplayer.app.ui.theme.LocalIsLightTheme
 import com.mixplayer.app.ui.theme.MixPlayerTheme
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -356,89 +357,94 @@ class MainActivity : ComponentActivity() {
                         onBack = { mixViewModel.closePlayer() }
                     )
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .statusBarsPadding()
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.onBackground
                     ) {
-                        AnimatedContent(
-                            targetState = activeTab,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "tabTransition",
-                            modifier = Modifier.fillMaxSize()
-                        ) { tab ->
-                            when (tab) {
-                                AppTab.HOME -> HomeDashboardScreen(
-                                    videos = publicVideos,
-                                    isLoading = mixViewModel.isLoading,
-                                    hasAccess = mixViewModel.hasAnyMediaAccess,
-                                    hasPartialAccess = mixViewModel.hasPartialPermission,
-                                    prefs = prefs,
-                                    onRequestPermission = { permissionLauncher.launch(permissionsToRequest) },
-                                    onOpenAppSettings = { openAppSettings() },
-                                    onOpenFilePicker = { openFileLauncher.launch(arrayOf("video/*")) },
-                                    onStreamUrl = { url, streamTitle -> mixViewModel.openStreamUrl(url, streamTitle) },
-                                    onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) },
-                                    onOpenLibrary = { activeTab = AppTab.LIBRARY }
-                                )
-
-                                AppTab.LIBRARY -> VideoLibraryScreen(
-                                    videos = publicVideos,
-                                    isLoading = mixViewModel.isLoading,
-                                    foldersMode = false,
-                                    prefs = prefs,
-                                    onRefresh = { mixViewModel.loadVideos() },
-                                    onRequestDelete = { video ->
-                                        mixViewModel.requestDeleteVideo(
-                                            video = video,
-                                            onNeedConfirmation = { sender ->
-                                                deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                                            },
-                                            onDeleted = {}
-                                        )
-                                    },
-                                    onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) }
-                                )
-
-                                AppTab.FOLDERS -> VideoLibraryScreen(
-                                    videos = publicVideos,
-                                    isLoading = mixViewModel.isLoading,
-                                    foldersMode = true,
-                                    prefs = prefs,
-                                    onRefresh = { mixViewModel.loadVideos() },
-                                    onRequestDelete = { video ->
-                                        mixViewModel.requestDeleteVideo(
-                                            video = video,
-                                            onNeedConfirmation = { sender ->
-                                                deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                                            },
-                                            onDeleted = {}
-                                        )
-                                    },
-                                    onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) }
-                                )
-
-                                AppTab.SETTINGS -> SettingsScreen(
-                                    prefs = prefs,
-                                    allVideos = mixViewModel.videos,
-                                    onOpenAppSettings = { openAppSettings() },
-                                    onPlayVideo = { video, queue ->
-                                        mixViewModel.playVideo(video, queue, isVault = true)
-                                    }
-                                )
-                            }
-                        }
-
-                        // Floating Glass Bottom Navigation Bar
-                        FloatingBottomNav(
-                            activeTab = activeTab,
-                            onSelect = { activeTab = it },
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                        )
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                        ) {
+                            AnimatedContent(
+                                targetState = activeTab,
+                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                label = "tabTransition",
+                                modifier = Modifier.fillMaxSize()
+                            ) { tab ->
+                                when (tab) {
+                                    AppTab.HOME -> HomeDashboardScreen(
+                                        videos = publicVideos,
+                                        isLoading = mixViewModel.isLoading,
+                                        hasAccess = mixViewModel.hasAnyMediaAccess,
+                                        hasPartialAccess = mixViewModel.hasPartialPermission,
+                                        prefs = prefs,
+                                        onRequestPermission = { permissionLauncher.launch(permissionsToRequest) },
+                                        onOpenAppSettings = { openAppSettings() },
+                                        onOpenFilePicker = { openFileLauncher.launch(arrayOf("video/*")) },
+                                        onStreamUrl = { url, streamTitle -> mixViewModel.openStreamUrl(url, streamTitle) },
+                                        onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) },
+                                        onOpenLibrary = { activeTab = AppTab.LIBRARY }
+                                    )
+
+                                    AppTab.LIBRARY -> VideoLibraryScreen(
+                                        videos = publicVideos,
+                                        isLoading = mixViewModel.isLoading,
+                                        foldersMode = false,
+                                        prefs = prefs,
+                                        onRefresh = { mixViewModel.loadVideos() },
+                                        onRequestDelete = { video ->
+                                            mixViewModel.requestDeleteVideo(
+                                                video = video,
+                                                onNeedConfirmation = { sender ->
+                                                    deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                                                },
+                                                onDeleted = {}
+                                            )
+                                        },
+                                        onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) }
+                                    )
+
+                                    AppTab.FOLDERS -> VideoLibraryScreen(
+                                        videos = publicVideos,
+                                        isLoading = mixViewModel.isLoading,
+                                        foldersMode = true,
+                                        prefs = prefs,
+                                        onRefresh = { mixViewModel.loadVideos() },
+                                        onRequestDelete = { video ->
+                                            mixViewModel.requestDeleteVideo(
+                                                video = video,
+                                                onNeedConfirmation = { sender ->
+                                                    deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                                                },
+                                                onDeleted = {}
+                                            )
+                                        },
+                                        onVideoClick = { video, queue -> mixViewModel.playVideo(video, queue) }
+                                    )
+
+                                    AppTab.SETTINGS -> SettingsScreen(
+                                        prefs = prefs,
+                                        allVideos = mixViewModel.videos,
+                                        onOpenAppSettings = { openAppSettings() },
+                                        onPlayVideo = { video, queue ->
+                                            mixViewModel.playVideo(video, queue, isVault = true)
+                                        }
+                                    )
+                                }
+                            }
+
+                            // Floating Glass Bottom Navigation Bar
+                            FloatingBottomNav(
+                                activeTab = activeTab,
+                                onSelect = { activeTab = it },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -458,23 +464,34 @@ private fun FloatingBottomNav(
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isLight = LocalIsLightTheme.current
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
-    val rimBrush = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.16f),
-            primary.copy(alpha = 0.25f),
-            secondary.copy(alpha = 0.22f)
+    val rimBrush = if (isLight) {
+        Brush.linearGradient(
+            listOf(
+                primary.copy(alpha = 0.22f),
+                Color(0xFFDCE2EF),
+                secondary.copy(alpha = 0.18f)
+            )
         )
-    )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.18f),
+                primary.copy(alpha = 0.30f),
+                secondary.copy(alpha = 0.26f)
+            )
+        )
+    }
 
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(BorderStroke(1.dp, rimBrush), RoundedCornerShape(28.dp)),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        tonalElevation = 10.dp
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, rimBrush),
+        shadowElevation = if (isLight) 12.dp else 4.dp
     ) {
         Row(
             modifier = Modifier
@@ -486,11 +503,19 @@ private fun FloatingBottomNav(
             AppTab.entries.forEach { tab ->
                 val selected = tab == activeTab
                 val tint by animateColorAsState(
-                    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = when {
+                        selected && isLight -> primary
+                        selected -> Color.White
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     label = "navTint"
                 )
                 val bgColor by animateColorAsState(
-                    targetValue = if (selected) primary.copy(alpha = 0.22f) else Color.Transparent,
+                    targetValue = when {
+                        selected && isLight -> primary.copy(alpha = 0.12f)
+                        selected -> primary.copy(alpha = 0.22f)
+                        else -> Color.Transparent
+                    },
                     label = "navBg"
                 )
                 Column(
@@ -517,7 +542,11 @@ private fun FloatingBottomNav(
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
-                        tint = if (selected) secondary else tint,
+                        tint = when {
+                            selected && isLight -> primary
+                            selected -> secondary
+                            else -> tint
+                        },
                         modifier = Modifier.size(21.dp)
                     )
                     Text(

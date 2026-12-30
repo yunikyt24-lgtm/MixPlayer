@@ -76,6 +76,7 @@ import com.mixplayer.app.ui.components.LuxuryGlassCard
 import com.mixplayer.app.ui.components.NeonProgressBar
 import com.mixplayer.app.ui.components.ResolutionGlowBadge
 import com.mixplayer.app.ui.components.VideoThumbnail
+import com.mixplayer.app.ui.theme.LocalIsLightTheme
 
 private enum class SortOption(val label: String) {
     NEWEST("Newest"),
@@ -423,10 +424,16 @@ private fun GlassIconCircle(
     contentDescription: String,
     onClick: () -> Unit
 ) {
+    val isLight = LocalIsLightTheme.current
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (isLight) 0.96f else 0.90f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(
+            1.dp,
+            if (isLight) Color(0xFFDCE2EF) else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        ),
+        shadowElevation = if (isLight) 2.dp else 0.dp,
         modifier = Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(12.dp))
@@ -436,7 +443,7 @@ private fun GlassIconCircle(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onBackground,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -477,6 +484,9 @@ private fun FolderLuxuryCard(
     folder: FolderGroup,
     onClick: () -> Unit
 ) {
+    val isLight = LocalIsLightTheme.current
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
     LuxuryGlassCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 18.dp,
@@ -493,8 +503,8 @@ private fun FolderLuxuryCard(
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+                                primary.copy(alpha = if (isLight) 0.14f else 0.25f),
+                                secondary.copy(alpha = if (isLight) 0.12f else 0.18f)
                             )
                         )
                     )
@@ -502,8 +512,8 @@ private fun FolderLuxuryCard(
                         1.dp,
                         Brush.linearGradient(
                             listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                                primary.copy(alpha = if (isLight) 0.32f else 0.48f),
+                                secondary.copy(alpha = if (isLight) 0.26f else 0.38f)
                             )
                         ),
                         RoundedCornerShape(15.dp)
@@ -513,7 +523,7 @@ private fun FolderLuxuryCard(
                 Icon(
                     imageVector = Icons.Default.Folder,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = if (isLight) primary else Color.White,
                     modifier = Modifier.size(27.dp)
                 )
             }
@@ -523,15 +533,34 @@ private fun FolderLuxuryCard(
                     text = folder.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${folder.videos.size} ${if (folder.videos.size == 1) "video" else "videos"} • ${formatFileSize(folder.totalSizeBytes)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+                Spacer(modifier = Modifier.height(5.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${folder.videos.size} ${if (folder.videos.size == 1) "video" else "videos"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isLight) primary else secondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                (if (isLight) primary else secondary).copy(alpha = if (isLight) 0.10f else 0.14f)
+                            )
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                    Text(
+                        text = formatFileSize(folder.totalSizeBytes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.Default.ChevronRight,
@@ -618,12 +647,13 @@ private fun VideoGridCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = video.title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(lineHeight = 17.sp),
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = formatFileSize(video.sizeBytes),
                     style = MaterialTheme.typography.labelSmall,

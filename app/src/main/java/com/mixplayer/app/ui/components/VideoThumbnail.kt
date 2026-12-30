@@ -100,7 +100,10 @@ fun VideoThumbnail(
     Box(
         modifier = modifier.background(
             Brush.linearGradient(
-                listOf(Color(0xFF151822), Color(0xFF0D0F16))
+                listOf(
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.surface
+                )
             )
         ),
         contentAlignment = Alignment.Center
@@ -117,7 +120,7 @@ fun VideoThumbnail(
             Icon(
                 imageVector = Icons.Default.PlayArrow,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
                 modifier = Modifier.size(30.dp)
             )
         }

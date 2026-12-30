@@ -76,6 +76,7 @@ import com.mixplayer.app.ui.components.LuxuryGlassCard
 import com.mixplayer.app.ui.components.NeonProgressBar
 import com.mixplayer.app.ui.components.ResolutionGlowBadge
 import com.mixplayer.app.ui.components.VideoThumbnail
+import com.mixplayer.app.ui.theme.LocalIsLightTheme
 
 private enum class HomeFilter(val label: String) {
     ALL("All"),
@@ -304,31 +305,43 @@ fun HomeDashboardScreen(
                 }
 
                 // Neon Glass Search Bar
+                val isLightTheme = LocalIsLightTheme.current
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search movies, clips, folders...") },
+                    placeholder = {
+                        Text(
+                            text = "Search movies, clips, folders...",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
+                            tint = if (isLightTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                         )
                     },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(imageVector = Icons.Default.Close, contentDescription = "Clear search")
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                        focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedBorderColor = if (isLightTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                        unfocusedBorderColor = if (isLightTheme) Color(0xFFD5DCEB) else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (isLightTheme) 0.98f else 0.90f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (isLightTheme) 0.96f else 0.88f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -387,14 +400,20 @@ fun HomeDashboardScreen(
                                     val selected = filter == activeFilter
                                     val primary = MaterialTheme.colorScheme.primary
                                     val secondary = MaterialTheme.colorScheme.secondary
-                                    val unselectedSurface = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
+                                    val unselectedSurface = MaterialTheme.colorScheme.surface.copy(
+                                        alpha = if (isLightTheme) 0.96f else 0.90f
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(20.dp))
                                             .background(
                                                 if (selected) {
                                                     Brush.horizontalGradient(
-                                                        listOf(primary.copy(alpha = 0.30f), secondary.copy(alpha = 0.24f))
+                                                        if (isLightTheme) {
+                                                            listOf(primary, secondary)
+                                                        } else {
+                                                            listOf(primary.copy(alpha = 0.34f), secondary.copy(alpha = 0.26f))
+                                                        }
                                                     )
                                                 } else {
                                                     Brush.horizontalGradient(
@@ -404,7 +423,12 @@ fun HomeDashboardScreen(
                                             )
                                             .border(
                                                 1.dp,
-                                                if (selected) secondary.copy(alpha = 0.80f) else primary.copy(alpha = 0.20f),
+                                                when {
+                                                    selected && isLightTheme -> Color.Transparent
+                                                    selected -> secondary.copy(alpha = 0.85f)
+                                                    isLightTheme -> Color(0xFFDCE2EF)
+                                                    else -> primary.copy(alpha = 0.24f)
+                                                },
                                                 RoundedCornerShape(20.dp)
                                             )
                                             .clickable { activeFilter = filter }
@@ -585,18 +609,23 @@ private fun FuturisticHeaderAction(
     accent: Boolean = false,
     onClick: () -> Unit
 ) {
+    val isLight = LocalIsLightTheme.current
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val border = if (accent) {
-        Brush.linearGradient(listOf(primary.copy(alpha = 0.7f), secondary.copy(alpha = 0.7f)))
+        Brush.linearGradient(listOf(primary.copy(alpha = 0.72f), secondary.copy(alpha = 0.72f)))
+    } else if (isLight) {
+        Brush.linearGradient(listOf(Color(0xFFD5DCEB), Color(0xFFD5DCEB)))
     } else {
-        Brush.linearGradient(listOf(primary.copy(alpha = 0.28f), secondary.copy(alpha = 0.16f)))
+        Brush.linearGradient(listOf(primary.copy(alpha = 0.30f), secondary.copy(alpha = 0.18f)))
     }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (isLight) 0.96f else 0.90f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, border),
+        shadowElevation = if (isLight) 2.dp else 0.dp,
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
@@ -609,13 +638,18 @@ private fun FuturisticHeaderAction(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (accent) secondary else MaterialTheme.colorScheme.onSurface,
+                tint = if (accent) {
+                    if (isLight) primary else secondary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
                 modifier = Modifier.size(16.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
+                color = if (accent && isLight) primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
         }
@@ -823,6 +857,7 @@ private fun CinemaSpotlightCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
+                val playTint = MaterialTheme.colorScheme.onPrimary
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
@@ -838,14 +873,14 @@ private fun CinemaSpotlightCard(
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = "Play",
-                        tint = Color.Black,
+                        tint = playTint,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "PLAY",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.Black
+                        color = playTint
                     )
                 }
             }
@@ -897,7 +932,7 @@ private fun ContinueWatchingCard(
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = "Resume",
-                    tint = Color.Black,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -934,6 +969,7 @@ private fun ContinueWatchingCard(
                     text = video.title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -941,7 +977,7 @@ private fun ContinueWatchingCard(
                 Text(
                     text = formatRemaining(video.durationMs, savedPosMs),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = if (LocalIsLightTheme.current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -999,6 +1035,7 @@ private fun PosterVideoCard(
                 text = video.title,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -1025,6 +1062,7 @@ fun CompactVideoCard(
     onShareClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val isLight = LocalIsLightTheme.current
     LuxuryGlassCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 16.dp,
@@ -1036,7 +1074,7 @@ fun CompactVideoCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 108.dp, height = 66.dp)
+                    .size(width = 110.dp, height = 68.dp)
                     .clip(RoundedCornerShape(12.dp))
             ) {
                 VideoThumbnail(uri = video.uri, modifier = Modifier.fillMaxSize())
@@ -1068,19 +1106,31 @@ fun CompactVideoCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = video.title,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 18.sp),
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${video.folderName} • ${formatFileSize(video.sizeBytes)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Spacer(modifier = Modifier.height(5.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        tint = if (isLight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "${video.folderName} • ${formatFileSize(video.sizeBytes)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (onShareClick != null) {
                 IconButton(onClick = onShareClick, modifier = Modifier.size(34.dp)) {

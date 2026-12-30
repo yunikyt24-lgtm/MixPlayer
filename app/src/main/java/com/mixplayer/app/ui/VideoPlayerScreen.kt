@@ -153,6 +153,7 @@ import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.ui.components.NeonProgressBar
 import com.mixplayer.app.ui.components.SleekCinemaSeekBar
 import com.mixplayer.app.ui.components.VideoThumbnail
+import com.mixplayer.app.ui.theme.LocalIsLightTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import java.util.Locale
@@ -320,10 +321,13 @@ fun VideoPlayerScreen(
     }
 
     // Immersive Fullscreen, FLAG_SECURE for Vault, Brightness & Orientation cleanup
+    val isLightTheme by rememberUpdatedState(LocalIsLightTheme.current)
     DisposableEffect(activity, view, isVaultVideo) {
         val window = activity?.window
         if (window != null) {
             val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
             if (isVaultVideo) {
@@ -335,6 +339,8 @@ fun VideoPlayerScreen(
         onDispose {
             if (window != null) {
                 val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = isLightTheme
+                controller.isAppearanceLightNavigationBars = isLightTheme
                 controller.show(WindowInsetsCompat.Type.systemBars())
                 val attrs = window.attributes
                 attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -865,7 +871,8 @@ fun VideoPlayerScreen(
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(top = 20.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                    color = playerHudSurfaceColor(0.86f),
+                    contentColor = Color.White,
                     shape = RoundedCornerShape(20.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
                 ) {
@@ -893,7 +900,8 @@ fun VideoPlayerScreen(
             if (gestureMode != GestureMode.NONE) {
                 Surface(
                     modifier = Modifier.align(Alignment.Center),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                    color = playerHudSurfaceColor(0.86f),
+                    contentColor = Color.White,
                     shape = RoundedCornerShape(20.dp),
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
@@ -999,7 +1007,8 @@ fun VideoPlayerScreen(
                             }
                         )
                         .padding(horizontal = 36.dp, vertical = 68.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                    color = playerHudSurfaceColor(0.86f),
+                    contentColor = Color.White,
                     shape = RoundedCornerShape(18.dp),
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
@@ -1033,7 +1042,8 @@ fun VideoPlayerScreen(
                     .displayCutoutPadding()
             ) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                    color = playerHudSurfaceColor(0.86f),
+                    contentColor = Color.White,
                     shape = CircleShape,
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
@@ -1080,7 +1090,8 @@ fun VideoPlayerScreen(
                             .statusBarsPadding()
                             .displayCutoutPadding()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        color = playerHudSurfaceColor(0.72f),
+                        contentColor = Color.White,
                         shape = RoundedCornerShape(16.dp),
                         border = androidx.compose.foundation.BorderStroke(
                             0.8.dp,
@@ -1283,7 +1294,8 @@ fun VideoPlayerScreen(
                             .navigationBarsPadding()
                             .displayCutoutPadding()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+                        color = playerHudSurfaceColor(0.76f),
+                        contentColor = Color.White,
                         shape = RoundedCornerShape(18.dp),
                         border = androidx.compose.foundation.BorderStroke(
                             0.8.dp,
@@ -1312,7 +1324,8 @@ fun VideoPlayerScreen(
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Surface(
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
+                                        color = playerHudSurfaceColor(0.94f),
+                                        contentColor = Color.White,
                                         shape = RoundedCornerShape(50),
                                         border = androidx.compose.foundation.BorderStroke(
                                             0.8.dp,
@@ -1741,6 +1754,7 @@ fun VideoPlayerScreen(
                                 gainProcessor.boostPercent = pct
                                 prefs.updateAudioBoost(pct)
                             },
+                            onLightSurface = LocalIsLightTheme.current,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -1759,7 +1773,11 @@ fun VideoPlayerScreen(
                                         )
                                         .border(
                                             1.dp,
-                                            if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f),
+                                            when {
+                                                selected -> MaterialTheme.colorScheme.primary
+                                                LocalIsLightTheme.current -> Color(0xFFD5DCEB)
+                                                else -> Color.White.copy(alpha = 0.08f)
+                                            },
                                             RoundedCornerShape(8.dp)
                                         )
                                         .clickable {
@@ -1851,17 +1869,27 @@ fun VideoPlayerScreen(
 }
 
 @Composable
+private fun playerHudSurfaceColor(alpha: Float): Color {
+    return if (LocalIsLightTheme.current) {
+        Color(0xFF0E111A).copy(alpha = alpha.coerceAtLeast(0.76f))
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = alpha)
+    }
+}
+
+@Composable
 private fun TransportCircleButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+        color = playerHudSurfaceColor(0.78f),
+        contentColor = Color.White,
         shape = CircleShape,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
         ),
         modifier = Modifier.size(50.dp)
     ) {
@@ -1885,16 +1913,16 @@ private fun ControlPillButton(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
-    val surfaceTint = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+    val surfaceTint = playerHudSurfaceColor(0.72f)
     val bgBrush = if (active) {
-        Brush.horizontalGradient(listOf(primary.copy(alpha = 0.26f), secondary.copy(alpha = 0.20f)))
+        Brush.horizontalGradient(listOf(primary.copy(alpha = 0.30f), secondary.copy(alpha = 0.24f)))
     } else {
         Brush.horizontalGradient(listOf(surfaceTint, surfaceTint))
     }
     val borderBrush = if (active) {
         Brush.horizontalGradient(listOf(primary.copy(alpha = 0.8f), secondary.copy(alpha = 0.8f)))
     } else {
-        Brush.horizontalGradient(listOf(primary.copy(alpha = 0.24f), secondary.copy(alpha = 0.16f)))
+        Brush.horizontalGradient(listOf(primary.copy(alpha = 0.28f), secondary.copy(alpha = 0.18f)))
     }
 
     Row(
@@ -1930,7 +1958,8 @@ private fun WatchPercentMiniPill(percent: Int) {
     val clampedFraction = (percent / 100f).coerceIn(0f, 1f)
 
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
+        color = playerHudSurfaceColor(0.66f),
+        contentColor = Color.White,
         shape = RoundedCornerShape(50),
         border = androidx.compose.foundation.BorderStroke(
             0.75.dp,
@@ -1989,7 +2018,8 @@ private fun UpNextCountdownCard(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        color = playerHudSurfaceColor(0.92f),
+        contentColor = Color.White,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
             Brush.linearGradient(listOf(primary.copy(alpha = 0.75f), secondary.copy(alpha = 0.75f)))
