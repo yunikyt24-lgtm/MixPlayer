@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
@@ -1145,6 +1146,20 @@ fun VideoPlayerScreen(
                             }
                             IconButton(
                                 onClick = {
+                                    activePlayer?.pause()
+                                    VideoRepository.shareMedia(context, videoUri, title)
+                                },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share video",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
                                     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                                     activity?.requestedOrientation = if (isLandscape) {
                                         ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -1152,7 +1167,7 @@ fun VideoPlayerScreen(
                                         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                     }
                                 },
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(38.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ScreenRotation,
@@ -1161,7 +1176,7 @@ fun VideoPlayerScreen(
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
-                            IconButton(onClick = onEnterPip, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = onEnterPip, modifier = Modifier.size(38.dp)) {
                                 Icon(
                                     imageVector = Icons.Default.PictureInPictureAlt,
                                     contentDescription = "Picture in Picture",

@@ -73,7 +73,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.mixplayer.app.data.PlayerPreferences
+import com.mixplayer.app.data.extractSharedStreamUrl
 import com.mixplayer.app.data.rememberPlayerPreferences
 import com.mixplayer.app.ui.HomeDashboardScreen
 import com.mixplayer.app.ui.MixViewModel
@@ -175,12 +177,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                intent.data?.let { uri ->
+                    val scheme = uri.scheme?.lowercase()
+                    if (scheme == "http" || scheme == "https" || scheme == "rtsp") {
+                        mixViewModel.openStreamUrl(uri.toString())
+                    } else {
+                        mixViewModel.openExternalUri(uri)
+                    }
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                if (streamUri != null) {
+                    mixViewModel.openExternalUri(streamUri)
+                } else {
+                    val sharedUrl = extractSharedStreamUrl(intent.getStringExtra(Intent.EXTRA_TEXT))
+                    if (sharedUrl != null) {
+                        val sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+                        mixViewModel.openStreamUrl(sharedUrl, sharedTitle)
+                    }
+                }
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == Intent.ACTION_VIEW) {
-            intent.data?.let { mixViewModel.openExternalUri(it) }
-        }
+        handleIncomingIntent(intent)
     }
 
     override fun onUserLeaveHint() {
@@ -249,8 +277,8 @@ class MainActivity : ComponentActivity() {
         }
         ContextCompat.registerReceiver(this, pipReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
-        if (savedInstanceState == null && intent?.action == Intent.ACTION_VIEW) {
-            intent.data?.let { mixViewModel.openExternalUri(it) }
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
         }
 
         val permissionsToRequest = when {

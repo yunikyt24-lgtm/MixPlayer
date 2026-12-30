@@ -1,6 +1,5 @@
 package com.mixplayer.app.ui
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.VideoItem
+import com.mixplayer.app.data.VideoRepository
 import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.data.formatFileSize
 import com.mixplayer.app.ui.components.AmbientAuroraBackground
@@ -278,6 +278,9 @@ fun VideoLibraryScreen(
                             progressFraction = progress,
                             isFavourite = prefs.favourites.contains(video.id),
                             onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                            onShareClick = {
+                                VideoRepository.shareMedia(context, video.uri, video.title, video.mimeType)
+                            },
                             onMoreClick = { actionTarget = video },
                             onClick = { onVideoClick(video, displayedVideos) }
                         )
@@ -298,6 +301,9 @@ fun VideoLibraryScreen(
                             progressFraction = progress,
                             isFavourite = prefs.favourites.contains(video.id),
                             onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                            onShareClick = {
+                                VideoRepository.shareMedia(context, video.uri, video.title, video.mimeType)
+                            },
                             onMoreClick = { actionTarget = video },
                             onClick = { onVideoClick(video, displayedVideos) }
                         )
@@ -353,12 +359,7 @@ fun VideoLibraryScreen(
                         icon = Icons.Default.Share,
                         label = "Share Video",
                         onClick = {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = target.mimeType.ifEmpty { "video/*" }
-                                putExtra(Intent.EXTRA_STREAM, target.uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, "Share Video"))
+                            VideoRepository.shareMedia(context, target.uri, target.title, target.mimeType)
                             actionTarget = null
                         }
                     )
@@ -547,6 +548,7 @@ private fun VideoGridCard(
     progressFraction: Float,
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
+    onShareClick: () -> Unit,
     onMoreClick: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -610,7 +612,7 @@ private fun VideoGridCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 11.dp, end = 2.dp, top = 9.dp, bottom = 9.dp),
+                .padding(start = 11.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -626,6 +628,14 @@ private fun VideoGridCard(
                     text = formatFileSize(video.sizeBytes),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onShareClick, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share video",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp)
                 )
             }
             IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {

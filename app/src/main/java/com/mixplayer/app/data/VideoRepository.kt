@@ -1,13 +1,18 @@
 package com.mixplayer.app.data
 
+import android.app.Activity
+import android.content.ClipData
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 object VideoRepository {
     suspend fun loadVideos(context: Context): List<VideoItem> = withContext(Dispatchers.IO) {
@@ -97,5 +102,62 @@ object VideoRepository {
                 }
             uri.lastPathSegment?.takeIf { it.isNotBlank() }
         }.getOrNull() ?: "Video"
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolveShareableUri(context: Context, uri: Uri): Uri? {
+        if (uri.scheme?.equals("file", ignoreCase = true) != true) return uri
+        val path = uri.path ?: return uri
+        return runCatching {
+            context.contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Video.Media._ID),
+                "${MediaStore.Video.Media.DATA} = ?",
+                arrayOf(path),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID))
+                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                } else null
+            }
+        }.getOrNull() ?: uri
+    }
+
+    fun shareMedia(context: Context, uri: Uri, title: String, mimeType: String = "") {
+        val scheme = uri.scheme?.lowercase(Locale.ENGLISH)
+        val safeTitle = title.ifBlank { "MixPlayer Video" }
+        val sendIntent = if (scheme == "http" || scheme == "https" || scheme == "rtsp") {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, safeTitle)
+                putExtra(Intent.EXTRA_TEXT, uri.toString())
+            }
+        } else {
+            val shareUri = resolveShareableUri(context, uri) ?: uri
+            val resolvedType = mimeType.ifBlank {
+                runCatching { context.contentResolver.getType(shareUri) }.getOrNull().orEmpty()
+            }.ifBlank { "video/*" }
+            Intent(Intent.ACTION_SEND).apply {
+                type = resolvedType
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                putExtra(Intent.EXTRA_SUBJECT, safeTitle)
+                putExtra(Intent.EXTRA_TITLE, safeTitle)
+                clipData = ClipData.newUri(context.contentResolver, safeTitle, shareUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+
+        val chooser = Intent.createChooser(sendIntent, "Share Video").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        runCatching {
+            context.startActivity(chooser)
+        }.onFailure {
+            Toast.makeText(context, "Unable to share this video", Toast.LENGTH_SHORT).show()
+        }
     }
 }

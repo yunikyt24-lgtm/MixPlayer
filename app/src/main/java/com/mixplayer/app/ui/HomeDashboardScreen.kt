@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,12 +59,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mixplayer.app.data.PlayerPreferences
 import com.mixplayer.app.data.VideoItem
+import com.mixplayer.app.data.VideoRepository
 import com.mixplayer.app.data.formatDuration
 import com.mixplayer.app.data.formatFileSize
 import com.mixplayer.app.data.formatRemaining
@@ -95,6 +98,7 @@ fun HomeDashboardScreen(
     onVideoClick: (VideoItem, List<VideoItem>) -> Unit,
     onOpenLibrary: () -> Unit
 ) {
+    val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(HomeFilter.ALL) }
     var showStreamDialog by remember { mutableStateOf(false) }
@@ -357,6 +361,9 @@ fun HomeDashboardScreen(
                                     progressFraction = computeProgress(prefs, video),
                                     isFavourite = prefs.favourites.contains(video.id),
                                     onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                                    onShareClick = {
+                                        VideoRepository.shareMedia(context, video.uri, video.title, video.mimeType)
+                                    },
                                     onClick = { onVideoClick(video, searchResults) }
                                 )
                             }
@@ -437,6 +444,9 @@ fun HomeDashboardScreen(
                                                 video = video,
                                                 savedPosMs = savedPos,
                                                 progress = progress,
+                                                onShareClick = {
+                                                    VideoRepository.shareMedia(context, video.uri, video.title, video.mimeType)
+                                                },
                                                 onClick = { onVideoClick(video, continueWatching) }
                                             )
                                         }
@@ -447,6 +457,9 @@ fun HomeDashboardScreen(
                                     val featured = videos.first()
                                     CinemaSpotlightCard(
                                         video = featured,
+                                        onShareClick = {
+                                            VideoRepository.shareMedia(context, featured.uri, featured.title, featured.mimeType)
+                                        },
                                         onClick = { onVideoClick(featured, videos) },
                                         modifier = Modifier.padding(horizontal = 16.dp)
                                     )
@@ -467,6 +480,9 @@ fun HomeDashboardScreen(
                                         items(recentlyPlayed, key = { it.id }) { video ->
                                             PosterVideoCard(
                                                 video = video,
+                                                onShareClick = {
+                                                    VideoRepository.shareMedia(context, video.uri, video.title, video.mimeType)
+                                                },
                                                 onClick = { onVideoClick(video, recentlyPlayed) }
                                             )
                                         }
@@ -488,6 +504,9 @@ fun HomeDashboardScreen(
                                         items(favourites, key = { it.id }) { video ->
                                             PosterVideoCard(
                                                 video = video,
+                                                onShareClick = {
+                                                    VideoRepository.shareMedia(context, video.uri, video.title, video.mimeType)
+                                                },
                                                 onClick = { onVideoClick(video, favourites) }
                                             )
                                         }
@@ -523,6 +542,9 @@ fun HomeDashboardScreen(
                                             progressFraction = computeProgress(prefs, video),
                                             isFavourite = prefs.favourites.contains(video.id),
                                             onToggleFavourite = { prefs.toggleFavourite(video.id) },
+                                            onShareClick = {
+                                                VideoRepository.shareMedia(context, video.uri, video.title, video.mimeType)
+                                            },
                                             onClick = { onVideoClick(video, categoryFiltered) }
                                         )
                                     }
@@ -702,6 +724,7 @@ private fun FuturisticSectionHeader(
 @Composable
 private fun CinemaSpotlightCard(
     video: VideoItem,
+    onShareClick: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -754,6 +777,24 @@ private fun CinemaSpotlightCard(
                 video.resolutionBadge?.let { badge ->
                     ResolutionGlowBadge(text = badge)
                 }
+            }
+
+            IconButton(
+                onClick = onShareClick,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x9905060A))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share video",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
             }
 
             Row(
@@ -817,6 +858,7 @@ private fun ContinueWatchingCard(
     video: VideoItem,
     savedPosMs: Long,
     progress: Float,
+    onShareClick: () -> Unit,
     onClick: () -> Unit
 ) {
     LuxuryGlassCard(
@@ -881,21 +923,36 @@ private fun ContinueWatchingCard(
                     .align(Alignment.BottomCenter)
             )
         }
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = video.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = formatRemaining(video.durationMs, savedPosMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                fontWeight = FontWeight.SemiBold
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = formatRemaining(video.durationMs, savedPosMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            IconButton(onClick = onShareClick, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share video",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
     }
 }
@@ -903,6 +960,7 @@ private fun ContinueWatchingCard(
 @Composable
 private fun PosterVideoCard(
     video: VideoItem,
+    onShareClick: () -> Unit,
     onClick: () -> Unit
 ) {
     LuxuryGlassCard(
@@ -931,14 +989,29 @@ private fun PosterVideoCard(
                     .padding(6.dp)
             )
         }
-        Text(
-            text = video.title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(10.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onShareClick, modifier = Modifier.size(26.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share video",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
     }
 }
 
@@ -949,6 +1022,7 @@ fun CompactVideoCard(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onMoreClick: (() -> Unit)? = null,
+    onShareClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     LuxuryGlassCard(
@@ -1008,19 +1082,31 @@ fun CompactVideoCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onToggleFavourite) {
+            if (onShareClick != null) {
+                IconButton(onClick = onShareClick, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "Share video",
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            IconButton(onClick = onToggleFavourite, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "Toggle favourite",
-                    tint = if (isFavourite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (isFavourite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
             }
             if (onMoreClick != null) {
-                IconButton(onClick = onMoreClick) {
+                IconButton(onClick = onMoreClick, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
                         contentDescription = "More actions",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

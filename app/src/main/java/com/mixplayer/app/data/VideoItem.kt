@@ -75,3 +75,9 @@ fun formatFileSize(bytes: Long): String {
         else -> String.format("%.0f KB", kb)
     }
 }
+
+fun extractSharedStreamUrl(rawText: String?): String? {
+    if (rawText.isNullOrBlank()) return null
+    val match = Regex("""(https?|rtsp)://[^\s<>"]+""", RegexOption.IGNORE_CASE).find(rawText)
+    return match?.value?.trimEnd('.', ',', ')', ']', ';')
+}

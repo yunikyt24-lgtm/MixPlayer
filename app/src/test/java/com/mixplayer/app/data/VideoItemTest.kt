@@ -50,4 +50,18 @@ class VideoItemTest {
         assertEquals(33, computeWatchedPercent(10_000L, 30_000L))
         assertEquals(100, computeWatchedPercent(90_000L, 60_000L))
     }
+
+    @Test
+    fun extractSharedStreamUrl_extractsVideoUrlsFromSharedText() {
+        assertEquals(
+            "https://cdn.example.com/movie/master.m3u8",
+            extractSharedStreamUrl("Check out this video: https://cdn.example.com/movie/master.m3u8.")
+        )
+        assertEquals(
+            "rtsp://cam.local/live",
+            extractSharedStreamUrl("rtsp://cam.local/live")
+        )
+        assertNull(extractSharedStreamUrl("Just a normal text message"))
+        assertNull(extractSharedStreamUrl(""))
+    }
 }
